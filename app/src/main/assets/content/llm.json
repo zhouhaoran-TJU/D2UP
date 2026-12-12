@@ -1,0 +1,5198 @@
+{
+  "id": "llm",
+  "title": "大模型",
+  "subtitle": "大模型算法岗面试通关",
+  "color": "#7C5CFF",
+  "intro": "从 Tokenizer、Transformer 结构和 Scaling Law 出发，覆盖分布式训练、后训练对齐、推理优化与 RAG/多模态应用。面向大模型预训练、对齐和推理优化算法岗的面试准备。",
+  "jd": [
+    {
+      "role": "大模型预训练算法工程师",
+      "points": [
+        "熟悉 Transformer 及主流 LLM 结构（RoPE、GQA、MoE 等）和训练细节",
+        "有千卡级分布式训练经验，熟悉 Megatron-LM / DeepSpeed / FSDP 及 3D 并行",
+        "负责预训练数据清洗、去重、配比与质量评估",
+        "理解 Scaling Law，能通过小模型实验指导大模型超参与数据决策",
+        "能定位并解决 loss spike、收敛慢等训练稳定性问题",
+        "有长上下文扩展或 MoE 训练经验者优先"
+      ]
+    },
+    {
+      "role": "大模型对齐 / 后训练算法工程师",
+      "points": [
+        "负责 SFT、RLHF、DPO、GRPO 等后训练算法的研发与迭代",
+        "熟悉指令数据构造、合成数据与质量筛选流程",
+        "熟悉奖励模型训练，能分析和缓解 reward hacking",
+        "提升模型推理、代码、工具调用等能力，有 RL 推理训练经验者优先",
+        "能搭建评测体系，进行自动评测与人工评估分析",
+        "熟悉 TRL / OpenRLHF / verl 等框架"
+      ]
+    },
+    {
+      "role": "大模型推理优化工程师",
+      "points": [
+        "负责 LLM 推理服务的延迟、吞吐与成本优化",
+        "熟悉 vLLM / TensorRT-LLM / SGLang 等推理框架原理",
+        "掌握 KV Cache 管理、连续批处理、投机解码、PD 分离等技术",
+        "熟悉 INT8/INT4/FP8 量化（GPTQ、AWQ、SmoothQuant）",
+        "熟悉 CUDA/Triton 算子开发，了解 FlashAttention 等优化",
+        "了解 GPU 体系结构，能做性能 profiling 与瓶颈分析"
+      ]
+    }
+  ],
+  "chapters": [
+    {
+      "id": "llm_c1",
+      "title": "基础",
+      "lessons": [
+        {
+          "id": "llm_tokenizer",
+          "title": "Tokenizer 子词切分",
+          "summary": "子词切分算法的原理、差异与词表大小取舍",
+          "minutes": 9,
+          "level": "入门",
+          "tags": [
+            "面试高频",
+            "基础"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "为什么用子词"
+            },
+            {
+              "type": "text",
+              "text": "字符级切分序列太长，词级切分词表爆炸且有未登录词（OOV）。子词折中：高频词整体保留，罕见词拆成片段，任何文本都能被编码。"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "算法",
+                "合并/选词依据",
+                "代表模型"
+              ],
+              "rows": [
+                [
+                  "BPE",
+                  "合并最高频相邻对",
+                  "GPT 系列、LLaMA"
+                ],
+                [
+                  "Byte-level BPE",
+                  "以字节为初始单元",
+                  "GPT-2、Qwen"
+                ],
+                [
+                  "WordPiece",
+                  "合并后似然增益最大",
+                  "BERT"
+                ],
+                [
+                  "Unigram LM",
+                  "从大词表按损失剪枝",
+                  "T5、ALBERT"
+                ]
+              ]
+            },
+            {
+              "type": "steps",
+              "items": [
+                "预分词：按空格/标点/正则切成词，并统计词频",
+                "初始词表 = 所有字符（或 256 个字节）",
+                "统计语料中所有相邻符号对的频次",
+                "把最高频的一对合并成新符号，加入词表，记录合并规则",
+                "重复 3-4 直到词表达到目标大小 V；编码时按合并规则顺序应用"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "BPE 训练流程",
+              "nodes": [
+                {
+                  "id": "corpus",
+                  "label": "原始语料",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "pre",
+                  "label": "预分词\n统计词频",
+                  "row": 0,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "init",
+                  "label": "初始词表\n字符/字节",
+                  "row": 0,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "count",
+                  "label": "统计相邻对频次",
+                  "row": 1,
+                  "col": 2,
+                  "color": "accent"
+                },
+                {
+                  "id": "merge",
+                  "label": "合并最高频对",
+                  "row": 1,
+                  "col": 1,
+                  "color": "accent"
+                },
+                {
+                  "id": "check",
+                  "label": "词表达到 V?",
+                  "row": 1,
+                  "col": 0,
+                  "color": "orange"
+                },
+                {
+                  "id": "out",
+                  "label": "词表 + 合并规则",
+                  "row": 2,
+                  "col": 0,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "corpus",
+                  "to": "pre"
+                },
+                {
+                  "from": "pre",
+                  "to": "init"
+                },
+                {
+                  "from": "init",
+                  "to": "count"
+                },
+                {
+                  "from": "count",
+                  "to": "merge"
+                },
+                {
+                  "from": "merge",
+                  "to": "check"
+                },
+                {
+                  "from": "check",
+                  "to": "count",
+                  "label": "否",
+                  "dashed": true
+                },
+                {
+                  "from": "check",
+                  "to": "out",
+                  "label": "是"
+                }
+              ],
+              "caption": "贪心合并，每轮只加一个新 token"
+            },
+            {
+              "type": "formula",
+              "text": "score(a,b) = count(ab) / (count(a)·count(b))",
+              "explain": [
+                "count(ab)：相邻对 ab 的出现次数",
+                "count(a)、count(b)：单个符号的出现次数",
+                "WordPiece 选 score 最大的对合并，等价于语言模型似然增益最大"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "SentencePiece"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "把输入当原始字符流，空格替换成 ▁ 一起建模，不依赖语言相关的预分词",
+                "对中文、日文等无空格语言友好，可无损还原原文",
+                "是一个工具库，内部支持 BPE 和 Unigram 两种算法",
+                "byte fallback：未知字符退回 UTF-8 字节，避免 <unk>"
+              ]
+            },
+            {
+              "type": "bars",
+              "title": "常见模型词表大小",
+              "items": [
+                {
+                  "label": "GPT-2",
+                  "value": 50.3
+                },
+                {
+                  "label": "LLaMA-2",
+                  "value": 32.0
+                },
+                {
+                  "label": "LLaMA-3",
+                  "value": 128.3
+                },
+                {
+                  "label": "Qwen2",
+                  "value": 151.6
+                }
+              ],
+              "unit": "k",
+              "caption": "多语言和代码场景倾向更大的词表"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "训练和推理必须用同一个 tokenizer 和同一套特殊 token；数字被切得零散会影响算术能力，很多模型把数字按单个位切分。"
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "词表变大：压缩率更高、序列更短、推理更快；代价是 Embedding 和 LM Head 参数变多，softmax 计算变大，低频 token 训练不充分。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "BPE 每一轮合并哪一对符号？",
+              "options": [
+                "似然增益最大的对",
+                "语料中频次最高的相邻对",
+                "随机选择一对",
+                "损失下降最小的对"
+              ],
+              "answer": 1,
+              "explain": "BPE 是频次驱动的贪心合并；按似然增益选的是 WordPiece。"
+            },
+            {
+              "q": "Unigram LM 分词器构建词表的方式是？",
+              "options": [
+                "从字符开始逐步合并",
+                "按字节直接编码",
+                "从大候选词表出发逐步剪枝",
+                "人工指定词表"
+              ],
+              "answer": 2,
+              "explain": "Unigram 先建一个很大的候选集，再按删掉后对似然的影响逐步剪枝。"
+            },
+            {
+              "q": "Byte-level BPE 的主要好处是？",
+              "options": [
+                "彻底消除 OOV，任何字符都能编码",
+                "词表更小所以效果更好",
+                "训练更快",
+                "不需要合并规则"
+              ],
+              "answer": 0,
+              "explain": "初始单元是 256 个字节，任何 UTF-8 文本都能表示，不会出现 <unk>。"
+            },
+            {
+              "q": "关于 SentencePiece，说法正确的是？",
+              "options": [
+                "只能实现 BPE",
+                "必须先按空格预分词",
+                "只适用于英文",
+                "把空格当普通符号 ▁ 处理，可无损还原"
+              ],
+              "answer": 3,
+              "explain": "SentencePiece 直接处理原始文本，空格编码为 ▁，支持 BPE 与 Unigram。"
+            },
+            {
+              "q": "词表从 32k 扩到 128k，最直接的代价是？",
+              "options": [
+                "序列变长",
+                "Embedding 和输出层参数增加",
+                "无法处理中文",
+                "注意力复杂度变为 O(n³)"
+              ],
+              "answer": 1,
+              "explain": "参数量 ≈ V·d，两处都随 V 线性增长；序列反而会变短。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "BPE、WordPiece、Unigram 有什么区别？",
+              "a": "· BPE：从字符/字节出发，每轮合并频次最高的相邻对，自底向上\n· WordPiece：同样自底向上，但选使语言模型似然提升最大的对，score=count(ab)/(count(a)count(b))\n· Unigram：自顶向下，先建大词表，用 EM 估计每个子词概率，逐步删去对似然影响最小的子词；编码时可多种切法并采样（subword regularization）\n· SentencePiece 是工具库，可实现 BPE 和 Unigram",
+              "level": "高频"
+            },
+            {
+              "q": "给中文场景扩充 LLaMA 词表，要注意什么？",
+              "a": "· 用中文语料训练新 tokenizer，与原词表合并去重\n· 新 token 的 Embedding 和 LM Head 需要初始化（如取旧子词向量均值）\n· 必须做继续预训练让新 token 学到语义，只做 SFT 不够\n· 收益：中文编码长度明显变短，推理更快、可用上下文更长",
+              "level": "进阶"
+            },
+            {
+              "q": "词表大小怎么选？",
+              "a": "· 大词表：压缩率高、序列短、上下文能装更多内容\n· 代价：V·d 参数增加，小模型里占比显著；低频 token 训练不足；输出 softmax 变贵\n· 经验：单语小模型 32k 左右，多语言/代码模型 100k-150k\n· 通常取 64 或 128 的倍数，便于张量并行切分和矩阵对齐",
+              "level": "基础"
+            }
+          ]
+        },
+        {
+          "id": "llm_scaling",
+          "title": "预训练目标与 Scaling Law",
+          "summary": "自回归目标、算力公式与 Chinchilla 最优配比",
+          "minutes": 10,
+          "level": "入门",
+          "tags": [
+            "面试高频",
+            "手推公式"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "预训练目标"
+            },
+            {
+              "type": "text",
+              "text": "Decoder-only 模型做自回归语言建模：给定前文预测下一个 token，最大化整段文本的对数似然。监督信号来自文本本身，无需标注。"
+            },
+            {
+              "type": "formula",
+              "text": "L(θ) = −Σₜ log P(xₜ | x₍<ₜ₎; θ)",
+              "explain": [
+                "xₜ：第 t 个 token",
+                "x₍<ₜ₎：t 之前的所有 token，用因果掩码保证看不到未来",
+                "θ：模型参数；L 是逐 token 交叉熵之和"
+              ]
+            },
+            {
+              "type": "table",
+              "headers": [
+                "目标",
+                "做法",
+                "代表"
+              ],
+              "rows": [
+                [
+                  "CLM 自回归",
+                  "预测下一个 token",
+                  "GPT、LLaMA"
+                ],
+                [
+                  "MLM 掩码",
+                  "预测被遮盖的词",
+                  "BERT"
+                ],
+                [
+                  "Span 破坏",
+                  "还原被删掉的片段",
+                  "T5"
+                ],
+                [
+                  "Prefix LM",
+                  "前缀双向、后缀自回归",
+                  "GLM、UniLM"
+                ]
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "Scaling Law"
+            },
+            {
+              "type": "formula",
+              "text": "L(N, D) = E + A/N^α + B/D^β",
+              "explain": [
+                "N：参数量；D：训练 token 数",
+                "E：数据本身的不可约损失",
+                "A、B、α、β：拟合常数，Chinchilla 拟合得 α≈0.34、β≈0.28"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "C ≈ 6·N·D",
+              "explain": [
+                "C：训练总 FLOPs",
+                "6：前向 2 次乘加（2ND）+ 反向约为前向 2 倍（4ND）",
+                "例：7B 模型训 2T token ≈ 6×7e9×2e12 ≈ 8.4e22 FLOPs"
+              ]
+            },
+            {
+              "type": "text",
+              "text": "Chinchilla 结论：算力固定时，N 和 D 应按相同比例放大，最优约为 **每个参数 20 个 token**。GPT-3（175B/300B token）明显训练不足。"
+            },
+            {
+              "type": "bars",
+              "title": "代表模型参数量",
+              "items": [
+                {
+                  "label": "GPT-2",
+                  "value": 1.5
+                },
+                {
+                  "label": "Chinchilla",
+                  "value": 70
+                },
+                {
+                  "label": "GPT-3",
+                  "value": 175
+                },
+                {
+                  "label": "LLaMA-3.1",
+                  "value": 405
+                },
+                {
+                  "label": "DeepSeek-V3",
+                  "value": 671
+                }
+              ],
+              "unit": "B",
+              "caption": "DeepSeek-V3 是 MoE，每 token 只激活 37B"
+            },
+            {
+              "type": "bars",
+              "title": "训练数据量",
+              "items": [
+                {
+                  "label": "GPT-3",
+                  "value": 0.3
+                },
+                {
+                  "label": "Chinchilla",
+                  "value": 1.4
+                },
+                {
+                  "label": "LLaMA-2",
+                  "value": 2
+                },
+                {
+                  "label": "LLaMA-3",
+                  "value": 15
+                },
+                {
+                  "label": "Qwen2.5",
+                  "value": 18
+                }
+              ],
+              "unit": "T token",
+              "caption": "近年模型远超 20 token/参数"
+            },
+            {
+              "type": "plot",
+              "title": "预训练学习率：warmup + cosine",
+              "xmin": 0,
+              "xmax": 1,
+              "curves": [
+                {
+                  "fn": "warmup_cosine",
+                  "label": "warmup+cosine"
+                },
+                {
+                  "fn": "cosine_lr",
+                  "label": "纯 cosine"
+                }
+              ],
+              "ymin": 0,
+              "ymax": 1.05,
+              "caption": "横轴为训练进度，纵轴为相对峰值学习率"
+            },
+            {
+              "type": "tip",
+              "kind": "insight",
+              "text": "部署时推理成本远大于训练，所以现在常把小模型「过训练」：LLaMA-3 8B 用了 15T token，约 1900 token/参数，换来更强的小模型。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "训练 FLOPs 估算 C≈6ND 中，6 的来源是？",
+              "options": [
+                "前向 6 次乘法",
+                "前向 2ND + 反向 4ND",
+                "Adam 的 6 个状态",
+                "6 层并行"
+              ],
+              "answer": 1,
+              "explain": "每个参数每个 token 前向一次乘加 = 2 FLOPs，反向约为前向的 2 倍。"
+            },
+            {
+              "q": "按 Chinchilla 最优配比，10B 参数模型大约训练多少 token？",
+              "options": [
+                "10B",
+                "50B",
+                "1T",
+                "200B"
+              ],
+              "answer": 3,
+              "explain": "约 20 token/参数，10B×20 = 200B token。"
+            },
+            {
+              "q": "Chinchilla 公式中的常数项 E 表示？",
+              "options": [
+                "数据本身的不可约损失",
+                "模型容量上限",
+                "优化误差",
+                "评测噪声"
+              ],
+              "answer": 0,
+              "explain": "N、D 趋于无穷时损失趋于 E，即自然语言本身的熵。"
+            },
+            {
+              "q": "为什么 LLaMA-3 8B 用远超 Chinchilla 最优的数据量？",
+              "options": [
+                "数据太多用不完",
+                "为了降低训练成本",
+                "让小模型更强，降低推理成本",
+                "Chinchilla 结论错误"
+              ],
+              "answer": 2,
+              "explain": "Chinchilla 只优化训练算力；考虑推理成本时，小模型多训数据更划算。"
+            },
+            {
+              "q": "BERT 的 MLM 目标与 GPT 的 CLM 目标最大区别是？",
+              "options": [
+                "MLM 用双向上下文预测被遮盖词",
+                "MLM 不需要 softmax",
+                "CLM 需要人工标注",
+                "CLM 只能用于分类"
+              ],
+              "answer": 0,
+              "explain": "MLM 能看两侧上下文，但不适合直接生成；CLM 用因果掩码，天然支持生成。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "为什么现在主流大模型都是 Decoder-only？",
+              "a": "· 训练目标与生成任务一致，零样本/少样本能力强\n· 因果注意力是满秩下三角，表达力不受双向注意力低秩问题影响（一种解释）\n· 每个位置都产生监督信号，数据利用率高\n· 推理可用 KV Cache，工程生态成熟\n· 在同等算力下，实验上 Decoder-only 的 scaling 表现最好",
+              "level": "高频"
+            },
+            {
+              "q": "讲讲 Scaling Law 和 Chinchilla 的结论。",
+              "a": "· Kaplan(2020)：损失与 N、D、C 呈幂律，建议优先放大模型\n· Chinchilla(2022)：修正学习率调度后重新拟合，算力固定时 N 与 D 同比放大，约 20 token/参数\n· 训练 FLOPs ≈ 6ND，可据此反推最优 N、D\n· 实践：考虑推理成本，常用更多数据过训练小模型\n· 用途：小模型实验外推大模型损失，提前选超参和数据配比",
+              "level": "高频"
+            },
+            {
+              "q": "预训练中出现 loss spike 怎么处理？",
+              "a": "· 现象：损失突然飙升，可能伴随梯度范数暴涨\n· 处理：回滚到 spike 前的 checkpoint，跳过对应数据批次重新训练\n· 预防：降低学习率、梯度裁剪、z-loss、QK-Norm、bf16 代替 fp16、Pre-LN、Embedding 层梯度缩小\n· 排查数据：异常长文本、重复数据、乱码",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "llm_decoder",
+          "title": "现代 Decoder 结构细节",
+          "summary": "LLaMA 类结构相对原版的改动及原因",
+          "minutes": 12,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "结构细节"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "LLaMA 类 Decoder Block"
+            },
+            {
+              "type": "diagram",
+              "title": "Pre-LN Decoder Block",
+              "nodes": [
+                {
+                  "id": "x",
+                  "label": "输入 x",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "n1",
+                  "label": "RMSNorm",
+                  "row": 1,
+                  "col": 0,
+                  "color": "blue"
+                },
+                {
+                  "id": "attn",
+                  "label": "GQA 注意力\n(Q、K 加 RoPE)",
+                  "row": 2,
+                  "col": 0,
+                  "color": "accent"
+                },
+                {
+                  "id": "add1",
+                  "label": "⊕ 残差",
+                  "row": 3,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "n2",
+                  "label": "RMSNorm",
+                  "row": 4,
+                  "col": 0,
+                  "color": "blue"
+                },
+                {
+                  "id": "ffn",
+                  "label": "SwiGLU FFN",
+                  "row": 5,
+                  "col": 0,
+                  "color": "accent"
+                },
+                {
+                  "id": "add2",
+                  "label": "⊕ 残差",
+                  "row": 6,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "skip1",
+                  "label": "恒等通路",
+                  "row": 2,
+                  "col": 1,
+                  "color": "green"
+                },
+                {
+                  "id": "skip2",
+                  "label": "恒等通路",
+                  "row": 5,
+                  "col": 1,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "x",
+                  "to": "n1"
+                },
+                {
+                  "from": "n1",
+                  "to": "attn"
+                },
+                {
+                  "from": "attn",
+                  "to": "add1"
+                },
+                {
+                  "from": "x",
+                  "to": "skip1",
+                  "dashed": true
+                },
+                {
+                  "from": "skip1",
+                  "to": "add1",
+                  "dashed": true
+                },
+                {
+                  "from": "add1",
+                  "to": "n2"
+                },
+                {
+                  "from": "n2",
+                  "to": "ffn"
+                },
+                {
+                  "from": "ffn",
+                  "to": "add2"
+                },
+                {
+                  "from": "add1",
+                  "to": "skip2",
+                  "dashed": true
+                },
+                {
+                  "from": "skip2",
+                  "to": "add2",
+                  "dashed": true
+                }
+              ],
+              "caption": "Norm 放在子层之前，残差路径是干净的恒等映射"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "组件",
+                "原版 Transformer",
+                "LLaMA 类"
+              ],
+              "rows": [
+                [
+                  "归一化位置",
+                  "Post-LN",
+                  "Pre-LN"
+                ],
+                [
+                  "归一化方式",
+                  "LayerNorm",
+                  "RMSNorm"
+                ],
+                [
+                  "FFN 激活",
+                  "ReLU",
+                  "SwiGLU"
+                ],
+                [
+                  "位置编码",
+                  "绝对 sinusoidal",
+                  "RoPE"
+                ],
+                [
+                  "注意力",
+                  "MHA",
+                  "GQA"
+                ],
+                [
+                  "线性层 bias",
+                  "有",
+                  "去掉"
+                ]
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "RMSNorm(x) = x / √(mean(x²) + ε) ⊙ g",
+              "explain": [
+                "mean(x²)：隐藏维上各元素平方的均值",
+                "ε：防止除零的小常数",
+                "g：可学习缩放；与 LayerNorm 相比不减均值、无偏置 β"
+              ]
+            },
+            {
+              "type": "text",
+              "text": "**Pre-LN**：残差支路不经过 Norm，梯度可直通底层，深层训练更稳定、对 warmup 不敏感。代价是需在最后加一层 Norm，深层表示可能趋同。"
+            },
+            {
+              "type": "formula",
+              "text": "SwiGLU(x) = (SiLU(xW₁) ⊙ xW₃) W₂",
+              "explain": [
+                "SiLU(z) = z·σ(z)；⊙：逐元素乘，xW₃ 是门控支路",
+                "W₁、W₃：d→d_ff；W₂：d_ff→d",
+                "三个矩阵，取 d_ff ≈ 8d/3 使参数量与 4d 的两矩阵 FFN 相当"
+              ]
+            },
+            {
+              "type": "plot",
+              "title": "激活函数对比",
+              "xmin": -4,
+              "xmax": 3,
+              "curves": [
+                {
+                  "fn": "relu",
+                  "label": "ReLU"
+                },
+                {
+                  "fn": "gelu",
+                  "label": "GELU"
+                },
+                {
+                  "fn": "silu",
+                  "label": "SiLU"
+                }
+              ],
+              "ymin": -0.6,
+              "ymax": 3
+            },
+            {
+              "type": "formula",
+              "text": "⟨R(mθ)q, R(nθ)k⟩ = qᵀ R((n−m)θ) k",
+              "explain": [
+                "R(mθ)：把向量每两维看作复平面，按角度 mθᵢ 旋转",
+                "θᵢ = 10000^(−2i/d)，i 是维度对的序号，低维转得快",
+                "m、n：位置；内积只依赖相对位置 n−m"
+              ]
+            },
+            {
+              "type": "table",
+              "headers": [
+                "方案",
+                "KV 头数",
+                "KV Cache",
+                "效果"
+              ],
+              "rows": [
+                [
+                  "MHA",
+                  "= Q 头数 h",
+                  "最大",
+                  "最好"
+                ],
+                [
+                  "GQA",
+                  "g 组 (1<g<h)",
+                  "缩小 h/g 倍",
+                  "接近 MHA"
+                ],
+                [
+                  "MQA",
+                  "1",
+                  "缩小 h 倍",
+                  "略降"
+                ]
+              ]
+            },
+            {
+              "type": "bars",
+              "title": "相对 KV Cache 大小（64 个 Q 头）",
+              "items": [
+                {
+                  "label": "MHA 64 KV 头",
+                  "value": 100
+                },
+                {
+                  "label": "GQA 8 KV 头",
+                  "value": 12.5
+                },
+                {
+                  "label": "MQA 1 KV 头",
+                  "value": 1.6
+                }
+              ],
+              "unit": "%",
+              "caption": "LLaMA-2 70B 采用 64 Q 头 + 8 KV 头的 GQA"
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "为什么用 RMSNorm：去掉均值和偏置，计算更省（少一次归约），实验效果与 LayerNorm 相当；论文认为 LayerNorm 起作用的主要是缩放不变性，而非平移不变性。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "RMSNorm 与 LayerNorm 的区别是？",
+              "options": [
+                "RMSNorm 多了可学习偏置",
+                "RMSNorm 不减均值，只按均方根缩放",
+                "RMSNorm 在 batch 维归一化",
+                "两者完全相同"
+              ],
+              "answer": 1,
+              "explain": "RMSNorm 只除以均方根，没有减均值和 β，计算更少。"
+            },
+            {
+              "q": "Pre-LN 相比 Post-LN 的主要好处是？",
+              "options": [
+                "参数更少",
+                "推理更快",
+                "精度一定更高",
+                "梯度可沿残差直通，深层训练更稳定"
+              ],
+              "answer": 3,
+              "explain": "Post-LN 的残差每层都经过 Norm，深层梯度易出问题，需要仔细 warmup。"
+            },
+            {
+              "q": "SwiGLU FFN 的隐藏维常取 8d/3 的原因是？",
+              "options": [
+                "使参数量与 4d 的普通 FFN 相当",
+                "8/3 是 SiLU 的最优点",
+                "便于 RoPE 计算",
+                "减少 KV Cache"
+              ],
+              "answer": 0,
+              "explain": "SwiGLU 有三个矩阵，3·d·(8d/3) = 8d²，与两矩阵 4d FFN 的 8d² 相同。"
+            },
+            {
+              "q": "RoPE 中注意力分数只依赖什么？",
+              "options": [
+                "绝对位置 m",
+                "绝对位置 n",
+                "相对位置 n−m",
+                "序列总长度"
+              ],
+              "answer": 2,
+              "explain": "旋转矩阵满足 R(mθ)ᵀR(nθ) = R((n−m)θ)，内积只与相对位置有关。"
+            },
+            {
+              "q": "64 个 Q 头的模型从 MHA 改成 8 组 GQA，KV Cache 变为原来的？",
+              "options": [
+                "1/64",
+                "1/2",
+                "1/8",
+                "不变"
+              ],
+              "answer": 2,
+              "explain": "KV 头数从 64 降到 8，KV Cache 缩小 8 倍。"
+            },
+            {
+              "q": "RoPE 作用在哪里？",
+              "options": [
+                "Q 和 K",
+                "仅 V",
+                "Embedding 输出",
+                "FFN 输出"
+              ],
+              "answer": 0,
+              "explain": "RoPE 在计算注意力前旋转 Q、K，V 不加位置信息。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "为什么大模型用 RMSNorm 而不是 LayerNorm？",
+              "a": "· RMSNorm(x)=x/√(mean(x²)+ε)·g，不减均值、无偏置\n· 计算省：少一次求均值的归约，原论文报告提速 7%-64%\n· 效果相当：认为 LayerNorm 的收益主要来自缩放不变性\n· 参数更少，与去 bias 的线性层风格一致\n· 配合 Pre-LN 训练稳定",
+              "level": "高频"
+            },
+            {
+              "q": "RoPE 的原理和优点？",
+              "a": "· 把 q、k 每两维视作复数，乘以 e^(imθᵢ)，即按位置旋转\n· 内积只依赖 n−m，以绝对编码的方式实现相对位置\n· θᵢ=10000^(−2i/d)，不同维度频率不同，有远程衰减特性\n· 不增加参数，与线性注意力兼容\n· 可通过 PI/NTK/YaRN 调整频率外推长上下文",
+              "level": "高频"
+            },
+            {
+              "q": "MHA、MQA、GQA 有什么区别，为什么用 GQA？",
+              "a": "· MHA：每个 Q 头有自己的 K、V\n· MQA：所有 Q 头共享一组 K、V，KV Cache 缩小 h 倍，但质量下降、训练不稳\n· GQA：Q 头分 g 组，组内共享 KV，是两者折中\n· 解码阶段受显存带宽限制，KV 越小吞吐越高、能放更大 batch\n· 可由 MHA checkpoint 对 KV 头做均值池化后少量继续训练得到",
+              "level": "高频"
+            },
+            {
+              "q": "Pre-LN 和 Post-LN 怎么选？",
+              "a": "· Post-LN：x+Sublayer 后再 LN，最终效果可能更好，但深层梯度易消失/爆炸，依赖 warmup\n· Pre-LN：LN 放子层前，残差为恒等路径，训练稳定，大模型主流\n· Pre-LN 缺点：深层各层输出趋同，有效深度下降\n· 折中方案：DeepNorm、Sandwich-LN、给残差加缩放",
+              "level": "进阶"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "llm_c2",
+      "title": "训练",
+      "lessons": [
+        {
+          "id": "llm_parallel",
+          "title": "分布式训练与显存估算",
+          "summary": "DP/TP/PP/ZeRO 切分与 7B 显存账本",
+          "minutes": 14,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "计算题"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "四种切分思路"
+            },
+            {
+              "type": "diagram",
+              "title": "3D 并行 + ZeRO 示意",
+              "nodes": [
+                {
+                  "id": "cluster",
+                  "label": "训练集群：全局 batch",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray",
+                  "span": 4
+                },
+                {
+                  "id": "dp1",
+                  "label": "DP 副本 1",
+                  "row": 1,
+                  "col": 0,
+                  "color": "accent",
+                  "span": 2
+                },
+                {
+                  "id": "dp2",
+                  "label": "DP 副本 2",
+                  "row": 1,
+                  "col": 2,
+                  "color": "accent",
+                  "span": 2
+                },
+                {
+                  "id": "pp1",
+                  "label": "PP 段 1\n层 1-16",
+                  "row": 2,
+                  "col": 0,
+                  "color": "blue"
+                },
+                {
+                  "id": "pp2",
+                  "label": "PP 段 2\n层 17-32",
+                  "row": 2,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "pp3",
+                  "label": "PP 段 1\n层 1-16",
+                  "row": 2,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "pp4",
+                  "label": "PP 段 2\n层 17-32",
+                  "row": 2,
+                  "col": 3,
+                  "color": "blue"
+                },
+                {
+                  "id": "tp1",
+                  "label": "TP: GPU0+1\n切矩阵",
+                  "row": 3,
+                  "col": 0,
+                  "color": "green"
+                },
+                {
+                  "id": "tp2",
+                  "label": "TP: GPU2+3\n切矩阵",
+                  "row": 3,
+                  "col": 1,
+                  "color": "green"
+                },
+                {
+                  "id": "tp3",
+                  "label": "TP: GPU4+5\n切矩阵",
+                  "row": 3,
+                  "col": 2,
+                  "color": "green"
+                },
+                {
+                  "id": "tp4",
+                  "label": "TP: GPU6+7\n切矩阵",
+                  "row": 3,
+                  "col": 3,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "cluster",
+                  "to": "dp1",
+                  "label": "切数据"
+                },
+                {
+                  "from": "cluster",
+                  "to": "dp2",
+                  "label": "切数据"
+                },
+                {
+                  "from": "dp1",
+                  "to": "pp1"
+                },
+                {
+                  "from": "dp1",
+                  "to": "pp2"
+                },
+                {
+                  "from": "dp2",
+                  "to": "pp3"
+                },
+                {
+                  "from": "dp2",
+                  "to": "pp4"
+                },
+                {
+                  "from": "pp1",
+                  "to": "pp2",
+                  "label": "激活"
+                },
+                {
+                  "from": "pp3",
+                  "to": "pp4",
+                  "label": "激活"
+                },
+                {
+                  "from": "pp1",
+                  "to": "tp1"
+                },
+                {
+                  "from": "pp2",
+                  "to": "tp2"
+                },
+                {
+                  "from": "pp3",
+                  "to": "tp3"
+                },
+                {
+                  "from": "pp4",
+                  "to": "tp4"
+                },
+                {
+                  "from": "dp1",
+                  "to": "dp2",
+                  "label": "梯度同步",
+                  "dashed": true
+                }
+              ],
+              "caption": "8 卡 = DP2 × PP2 × TP2；ZeRO 在 DP 维度上再切状态"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "策略",
+                "切什么",
+                "通信",
+                "适用"
+              ],
+              "rows": [
+                [
+                  "DP",
+                  "数据",
+                  "梯度 AllReduce",
+                  "模型放得下"
+                ],
+                [
+                  "TP",
+                  "层内矩阵",
+                  "每层 AllReduce",
+                  "节点内 NVLink"
+                ],
+                [
+                  "PP",
+                  "按层切段",
+                  "点对点传激活",
+                  "跨节点，有气泡"
+                ],
+                [
+                  "ZeRO-3/FSDP",
+                  "参数+梯度+优化器",
+                  "AllGather+RS",
+                  "显存吃紧"
+                ]
+              ]
+            },
+            {
+              "type": "text",
+              "text": "**TP**（Megatron）：MLP 第一层按列切、第二层按行切，Attention 按头切，每个子层前后各一次通信。"
+            },
+            {
+              "type": "formula",
+              "text": "气泡率 = (p − 1) / (m + p − 1)",
+              "explain": [
+                "p：流水线段数",
+                "m：一个 batch 切成的 micro-batch 数",
+                "m 越大气泡越小；1F1B 调度降低激活显存，交错调度进一步减小气泡"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "显存估算"
+            },
+            {
+              "type": "formula",
+              "text": "每参数 = 2 + 2 + 12 = 16 字节",
+              "explain": [
+                "2：bf16/fp16 参数",
+                "2：bf16/fp16 梯度",
+                "12：fp32 主参数 4 + Adam 一阶动量 m 4 + 二阶动量 v 4"
+              ]
+            },
+            {
+              "type": "text",
+              "text": "**例：7B 全量训练**，模型状态 = 7×10⁹ × 16 B ≈ 112 GB，单张 80G 卡放不下，还没算激活。用 8 卡 ZeRO-3 后每卡约 14 GB。"
+            },
+            {
+              "type": "bars",
+              "title": "7B 混合精度 Adam 显存分解",
+              "items": [
+                {
+                  "label": "bf16 参数",
+                  "value": 14
+                },
+                {
+                  "label": "bf16 梯度",
+                  "value": 14
+                },
+                {
+                  "label": "fp32 主参数",
+                  "value": 28
+                },
+                {
+                  "label": "Adam m",
+                  "value": 28
+                },
+                {
+                  "label": "Adam v",
+                  "value": 28
+                }
+              ],
+              "unit": "GB",
+              "caption": "合计约 112 GB，优化器状态占 3/4"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "ZeRO 阶段",
+                "切分内容",
+                "每卡模型状态"
+              ],
+              "rows": [
+                [
+                  "0 (纯 DP)",
+                  "不切",
+                  "16Ψ"
+                ],
+                [
+                  "1",
+                  "优化器状态",
+                  "4Ψ + 12Ψ/Nd"
+                ],
+                [
+                  "2",
+                  "+ 梯度",
+                  "2Ψ + 14Ψ/Nd"
+                ],
+                [
+                  "3",
+                  "+ 参数",
+                  "16Ψ/Nd"
+                ]
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "激活 ≈ s·b·h·L·(34 + 5·a·s/h) 字节",
+              "explain": [
+                "s：序列长度；b：micro-batch；h：隐藏维；L：层数；a：注意力头数",
+                "5·a·s/h 项来自 s×s 注意力矩阵，用 FlashAttention 可消去",
+                "Megatron 估算，16 位精度、无重计算、无 TP"
+              ]
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "激活重计算：只存每层输入，反向时重算前向，约多 1/3 计算",
+                "序列并行：把 LayerNorm/Dropout 的激活沿序列维切到 TP 组",
+                "FlashAttention：不保存 s×s 注意力矩阵",
+                "减小 micro-batch，用梯度累积保持全局 batch"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "FSDP 是 PyTorch 原生的 ZeRO-3：按层把参数分片，前向/反向前 AllGather 取全参数，用完释放，反向后 ReduceScatter 梯度。通信量约为纯 DP 的 1.5 倍。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "混合精度 + Adam 训练，每个参数的模型状态约占多少字节？",
+              "options": [
+                "4",
+                "8",
+                "12",
+                "16"
+              ],
+              "answer": 3,
+              "explain": "bf16 参数 2 + bf16 梯度 2 + fp32 主参数/m/v 共 12，合计 16 字节。"
+            },
+            {
+              "q": "ZeRO-2 相比 ZeRO-1 额外切分了什么？",
+              "options": [
+                "梯度",
+                "参数",
+                "激活",
+                "数据"
+              ],
+              "answer": 0,
+              "explain": "ZeRO-1 切优化器状态，ZeRO-2 再切梯度，ZeRO-3 再切参数。"
+            },
+            {
+              "q": "Megatron TP 中 MLP 的两层通常怎么切？",
+              "options": [
+                "两层都按行切",
+                "第一层按列切，第二层按行切",
+                "都不切",
+                "第一层按行切，第二层按列切"
+              ],
+              "answer": 1,
+              "explain": "列切后各卡独立做激活，行切后只需一次 AllReduce 求和。"
+            },
+            {
+              "q": "流水线 p=4、micro-batch m=13 时，气泡率约为？",
+              "options": [
+                "4/13",
+                "1/4",
+                "3/16",
+                "1/2"
+              ],
+              "answer": 2,
+              "explain": "(p−1)/(m+p−1) = 3/16。"
+            },
+            {
+              "q": "TP 一般放在节点内而非跨节点，原因是？",
+              "options": [
+                "TP 不需要通信",
+                "TP 每层都要 AllReduce，需要 NVLink 高带宽",
+                "跨节点不支持矩阵乘",
+                "PP 不能放节点内"
+              ],
+              "answer": 1,
+              "explain": "TP 通信频繁且在关键路径上，跨节点带宽不足会严重拖慢。"
+            },
+            {
+              "q": "7B 模型用 8 卡 ZeRO-3，每卡模型状态约为？",
+              "options": [
+                "112 GB",
+                "56 GB",
+                "28 GB",
+                "14 GB"
+              ],
+              "answer": 3,
+              "explain": "16Ψ/Nd = 112 GB / 8 = 14 GB，另需加激活和临时 buffer。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "7B 模型全量训练要多少显存？怎么算？",
+              "a": "· 模型状态：混合精度 Adam 每参数 16B → 7e9×16 ≈ 112GB\n  - bf16 参数 14G、梯度 14G、fp32 主参数 28G、m 28G、v 28G\n· 激活：≈ s·b·h·L·34 字节（开 FlashAttention），LLaMA-7B s=4096,b=1 约 18GB；开重计算可大幅降低\n· 另有通信 buffer、显存碎片\n· 结论：单卡 80G 放不下，需 ZeRO-3/FSDP 或 LoRA",
+              "level": "高频"
+            },
+            {
+              "q": "DP、TP、PP、ZeRO 分别是什么，怎么组合？",
+              "a": "· DP：每卡完整模型，切数据，反向后 AllReduce 梯度\n· TP：切层内矩阵，通信频繁，放节点内\n· PP：按层切段，传激活，有气泡，可跨节点\n· ZeRO：DP 的显存优化，分阶段切优化器状态/梯度/参数\n· 组合：节点内 TP，跨节点 PP，最外层 DP+ZeRO-1；中等规模直接 FSDP 更简单",
+              "level": "高频"
+            },
+            {
+              "q": "ZeRO-3 和 TP 都切参数，有什么区别？",
+              "a": "· ZeRO-3：存储切分，计算前 AllGather 成完整参数，每卡算完整层，本质仍是数据并行\n· TP：计算切分，每卡只算矩阵的一部分，参数从不聚合\n· ZeRO-3 通信与 batch 无关、可跨节点；但单层参数要能临时放下\n· TP 还能切激活，适合超大层；但通信在关键路径",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "llm_moe",
+          "title": "MoE 混合专家",
+          "summary": "稀疏路由、负载均衡损失与专家并行",
+          "minutes": 10,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "架构"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "稀疏激活"
+            },
+            {
+              "type": "text",
+              "text": "把 FFN 换成 E 个专家，每个 token 由路由器选 top-k 个专家计算。总参数量大幅增加，单 token 计算量只与 k 有关。"
+            },
+            {
+              "type": "diagram",
+              "title": "Top-2 MoE 层",
+              "nodes": [
+                {
+                  "id": "tok",
+                  "label": "token 表示 x",
+                  "row": 0,
+                  "col": 1,
+                  "color": "gray",
+                  "span": 2
+                },
+                {
+                  "id": "router",
+                  "label": "Router\nsoftmax(W_r·x)",
+                  "row": 1,
+                  "col": 1,
+                  "color": "orange",
+                  "span": 2
+                },
+                {
+                  "id": "e1",
+                  "label": "专家 1 ✓",
+                  "row": 2,
+                  "col": 0,
+                  "color": "accent"
+                },
+                {
+                  "id": "e2",
+                  "label": "专家 2",
+                  "row": 2,
+                  "col": 1,
+                  "color": "gray"
+                },
+                {
+                  "id": "e3",
+                  "label": "专家 3 ✓",
+                  "row": 2,
+                  "col": 2,
+                  "color": "accent"
+                },
+                {
+                  "id": "e4",
+                  "label": "专家 4",
+                  "row": 2,
+                  "col": 3,
+                  "color": "gray"
+                },
+                {
+                  "id": "sum",
+                  "label": "加权求和 g₁E₁+g₃E₃",
+                  "row": 3,
+                  "col": 0,
+                  "color": "blue",
+                  "span": 4
+                }
+              ],
+              "edges": [
+                {
+                  "from": "tok",
+                  "to": "router"
+                },
+                {
+                  "from": "router",
+                  "to": "e1",
+                  "label": "g₁"
+                },
+                {
+                  "from": "router",
+                  "to": "e2",
+                  "dashed": true
+                },
+                {
+                  "from": "router",
+                  "to": "e3",
+                  "label": "g₃"
+                },
+                {
+                  "from": "router",
+                  "to": "e4",
+                  "dashed": true
+                },
+                {
+                  "from": "e1",
+                  "to": "sum"
+                },
+                {
+                  "from": "e3",
+                  "to": "sum"
+                }
+              ],
+              "caption": "未被选中的专家不参与计算"
+            },
+            {
+              "type": "formula",
+              "text": "y = Σᵢ∈TopK(g) gᵢ·Eᵢ(x)，g = softmax(W_r·x)",
+              "explain": [
+                "W_r：路由矩阵，输出每个专家的打分",
+                "TopK：只保留最大的 k 个门控值（常重新归一化）",
+                "Eᵢ(x)：第 i 个专家（一个 FFN）的输出"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "负载均衡"
+            },
+            {
+              "type": "text",
+              "text": "**路由坍塌**：少数专家被选得多、训练得好，又更容易被选，最后大部分专家闲置。专家并行时还会让个别卡过载。"
+            },
+            {
+              "type": "formula",
+              "text": "L_aux = α · E · Σᵢ fᵢ · Pᵢ",
+              "explain": [
+                "fᵢ：batch 内被分配给专家 i 的 token 比例（不可导）",
+                "Pᵢ：batch 内路由给专家 i 的平均概率（可导）",
+                "E：专家数；α：系数，常取 0.01；完全均匀时取最小"
+              ]
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "容量因子：每个专家最多处理 C·T/E 个 token，超出的 token 被丢弃走残差",
+                "Router z-loss：惩罚路由 logits 过大，提升数值稳定",
+                "共享专家 + 细粒度专家（DeepSeekMoE）：共享专家学通用知识",
+                "无辅助损失均衡（DeepSeek-V3）：给每个专家加偏置项动态调整选择"
+              ]
+            },
+            {
+              "type": "bars",
+              "title": "总参数 vs 激活参数",
+              "items": [
+                {
+                  "label": "Mixtral 总参数",
+                  "value": 47
+                },
+                {
+                  "label": "Mixtral 激活",
+                  "value": 13
+                },
+                {
+                  "label": "DeepSeek-V3 总参数",
+                  "value": 671
+                },
+                {
+                  "label": "DeepSeek-V3 激活",
+                  "value": 37
+                }
+              ],
+              "unit": "B",
+              "caption": "Mixtral 8 选 2；DeepSeek-V3 256 路由专家选 8 + 1 共享"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "维度",
+                "Dense",
+                "MoE"
+              ],
+              "rows": [
+                [
+                  "单 token 计算",
+                  "与总参数成正比",
+                  "只算 k 个专家"
+                ],
+                [
+                  "显存",
+                  "= 总参数",
+                  "仍需放下全部专家"
+                ],
+                [
+                  "通信",
+                  "TP/DP",
+                  "额外 All-to-All"
+                ],
+                [
+                  "训练稳定性",
+                  "较好",
+                  "需均衡损失"
+                ]
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "专家并行 EP：不同专家放在不同卡上，token 经 All-to-All 发往对应专家，算完再 All-to-All 收回。通信量大，常与 TP/DP 组合并做计算通信重叠。"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "MoE 推理时显存按总参数算，小 batch 解码时每个专家只处理很少 token，访存效率低，部署成本不比同激活量的 Dense 模型低多少。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "MoE 层通常替换 Transformer 中的哪个部分？",
+              "options": [
+                "Attention",
+                "FFN",
+                "Embedding",
+                "LayerNorm"
+              ],
+              "answer": 1,
+              "explain": "主流做法把 FFN 换成多个专家 FFN，Attention 保持稠密。"
+            },
+            {
+              "q": "Switch 负载均衡损失 Σ fᵢPᵢ 中，哪个量提供梯度？",
+              "options": [
+                "fᵢ",
+                "两者都不提供",
+                "Pᵢ",
+                "专家数 E"
+              ],
+              "answer": 2,
+              "explain": "fᵢ 由 argmax 计数得到不可导，梯度通过平均路由概率 Pᵢ 传回。"
+            },
+            {
+              "q": "Mixtral 8×7B 推理时每个 token 激活的参数约为？",
+              "options": [
+                "13B",
+                "47B",
+                "56B",
+                "7B"
+              ],
+              "answer": 0,
+              "explain": "8 选 2，且 Attention 等部分共享，激活约 12.9B，总参数约 46.7B。"
+            },
+            {
+              "q": "容量因子过小会导致？",
+              "options": [
+                "专家参数增多",
+                "路由更均匀",
+                "更多 token 被丢弃",
+                "显存增大"
+              ],
+              "answer": 2,
+              "explain": "每个专家的 token 上限变小，超出的 token 无法被处理，只走残差。"
+            },
+            {
+              "q": "专家并行中 token 在卡间分发使用的通信原语是？",
+              "options": [
+                "AllReduce",
+                "Broadcast",
+                "Reduce",
+                "All-to-All"
+              ],
+              "answer": 3,
+              "explain": "每张卡把 token 发往对应专家所在的卡，是典型的 All-to-All。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "MoE 为什么需要负载均衡？有哪些方法？",
+              "a": "· 不均衡会导致路由坍塌：少数专家过载、多数闲置，浪费参数；EP 下拖慢最慢的卡\n· 辅助损失：L_aux=α·E·Σfᵢ·Pᵢ，均匀分配时最小\n· 容量因子：限制每个专家的 token 数，溢出丢弃\n· z-loss：约束 router logits 大小\n· DeepSeek-V3 无辅助损失：为专家加偏置 bᵢ，过载则调低，只影响选择不影响门控权重",
+              "level": "高频"
+            },
+            {
+              "q": "MoE 和 Dense 模型相比有什么优缺点？",
+              "a": "· 优点：同等计算量下参数更多、效果更好；训练同样损失所需算力更少\n· 缺点：显存要放全部专家；All-to-All 通信开销大；训练不稳定、需均衡策略；微调易过拟合\n· 推理：大 batch 下吞吐优势明显，小 batch 下访存受限\n· 部署常用 EP + 专家负载感知调度",
+              "level": "进阶"
+            },
+            {
+              "q": "DeepSeekMoE 做了哪些改进？",
+              "a": "· 细粒度专家：把专家切小、数量变多，激活数相应增加，组合更灵活\n· 共享专家：固定激活若干专家学通用知识，减少路由专家间的冗余\n· V3 无辅助损失负载均衡 + 序列级弱辅助损失\n· 配合 MLA 压缩 KV Cache 和 MTP 多 token 预测",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "llm_longctx",
+          "title": "长上下文：PI、NTK、YaRN、滑窗",
+          "summary": "RoPE 外推问题与主流扩展上下文方法",
+          "minutes": 11,
+          "level": "高级",
+          "tags": [
+            "面试高频",
+            "位置编码"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "为什么不能直接外推"
+            },
+            {
+              "type": "text",
+              "text": "RoPE 的低频维度在训练长度内转不满一圈，超出训练长度会出现没见过的旋转角，注意力分布偏移，困惑度暴涨。"
+            },
+            {
+              "type": "formula",
+              "text": "θᵢ = b^(−2i/d)，λᵢ = 2π / θᵢ",
+              "explain": [
+                "b：RoPE base，默认 10000",
+                "i：维度对序号，i 越大频率越低",
+                "λᵢ：第 i 对维度的波长（转一圈需要的 token 数）"
+              ]
+            },
+            {
+              "type": "table",
+              "headers": [
+                "方法",
+                "做法",
+                "特点"
+              ],
+              "rows": [
+                [
+                  "位置插值 PI",
+                  "位置 m 缩放为 m/s",
+                  "简单，需微调"
+                ],
+                [
+                  "NTK-aware",
+                  "放大 base b",
+                  "保高频，免训可用"
+                ],
+                [
+                  "YaRN",
+                  "分频段插值+温度",
+                  "少量数据微调效果好"
+                ],
+                [
+                  "滑动窗口",
+                  "只看最近 W 个 token",
+                  "KV 固定，远程靠堆层"
+                ],
+                [
+                  "ALiBi",
+                  "注意力加线性距离偏置",
+                  "无需位置向量"
+                ]
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "PI：m' = m · L / L'，s = L' / L",
+              "explain": [
+                "L：训练长度；L'：目标长度；s：扩展倍数",
+                "所有维度统一压缩，高频维度分辨率下降，相邻 token 难区分"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "NTK-aware：b' = b · s^(d/(d−2))",
+              "explain": [
+                "放大 base，相当于高频维度几乎不变、低频维度接近插值",
+                "d：每个头的维度"
+              ]
+            },
+            {
+              "type": "text",
+              "text": "**YaRN**：按波长分段，λ 远小于 L 的高频维不插值，λ 大于 L 的低频维做 PI，中间线性过渡；并给注意力 logits 乘温度 1/t，√(1/t) = 0.1·ln(s) + 1。"
+            },
+            {
+              "type": "diagram",
+              "title": "长上下文扩展流程",
+              "nodes": [
+                {
+                  "id": "pre",
+                  "label": "短窗口预训练\n4k-8k",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "rope",
+                  "label": "调 RoPE\nbase / YaRN",
+                  "row": 0,
+                  "col": 1,
+                  "color": "accent"
+                },
+                {
+                  "id": "cpt",
+                  "label": "长文本继续训练\n32k-128k",
+                  "row": 0,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "sft",
+                  "label": "长上下文 SFT",
+                  "row": 1,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "eval",
+                  "label": "NIAH / RULER\n评测",
+                  "row": 1,
+                  "col": 1,
+                  "color": "green"
+                },
+                {
+                  "id": "serve",
+                  "label": "推理：分页 KV\n上下文并行",
+                  "row": 1,
+                  "col": 0,
+                  "color": "orange"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "pre",
+                  "to": "rope"
+                },
+                {
+                  "from": "rope",
+                  "to": "cpt"
+                },
+                {
+                  "from": "cpt",
+                  "to": "sft"
+                },
+                {
+                  "from": "sft",
+                  "to": "eval"
+                },
+                {
+                  "from": "eval",
+                  "to": "serve"
+                }
+              ],
+              "caption": "长数据只需少量 token（几 B 量级）即可完成扩展"
+            },
+            {
+              "type": "bars",
+              "title": "上下文长度演进",
+              "items": [
+                {
+                  "label": "GPT-3",
+                  "value": 2
+                },
+                {
+                  "label": "LLaMA-2",
+                  "value": 4
+                },
+                {
+                  "label": "Mistral 7B",
+                  "value": 32
+                },
+                {
+                  "label": "LLaMA-3.1",
+                  "value": 128
+                },
+                {
+                  "label": "Gemini 1.5",
+                  "value": 1000
+                }
+              ],
+              "unit": "k token"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "注意力计算 O(n²)：用 FlashAttention，训练时用 Ring Attention / 上下文并行沿序列切分",
+                "KV Cache 随长度线性增长：用 GQA/MLA、KV 量化、滑窗",
+                "数据：长文本需要真正的远程依赖，并保留短文本防止短任务退化",
+                "滑窗注意力每层只看 W 个 token，L 层的感受野约 L·W"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "Lost in the Middle：信息放在长上下文中间时，模型利用效果明显差于开头和结尾。大海捞针（NIAH）满分不代表长文推理能力强。"
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "NTK 的直觉：高频维度负责局部相对位置，已经训练充分，不该压缩；低频维度负责远程位置，才需要插值。放大 base 正好实现「高频外推、低频内插」。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "位置插值 PI 的主要缺点是？",
+              "options": [
+                "需要重新训练 tokenizer",
+                "所有维度都被压缩，高频分辨率下降",
+                "无法用于 RoPE",
+                "增加参数量"
+              ],
+              "answer": 1,
+              "explain": "PI 统一缩放位置，相邻 token 的角度差变小，局部位置更难区分。"
+            },
+            {
+              "q": "NTK-aware 插值修改的是？",
+              "options": [
+                "RoPE 的 base",
+                "注意力头数",
+                "词表大小",
+                "学习率"
+              ],
+              "answer": 0,
+              "explain": "放大 base b，使低频维度被插值而高频维度基本保持。"
+            },
+            {
+              "q": "YaRN 相比 NTK 额外引入了什么？",
+              "options": [
+                "ALiBi 偏置",
+                "可学习位置向量",
+                "分频段插值和注意力温度",
+                "MoE 路由"
+              ],
+              "answer": 2,
+              "explain": "YaRN 按波长分段处理并对 logits 做温度缩放，补偿熵的变化。"
+            },
+            {
+              "q": "滑动窗口注意力窗口 W=4096、32 层，理论感受野约为？",
+              "options": [
+                "4k",
+                "32k",
+                "8k",
+                "128k"
+              ],
+              "answer": 3,
+              "explain": "每层向前看 W 个 token，堆叠后感受野约 L·W = 131k。"
+            },
+            {
+              "q": "RoPE 外推失败的根本原因是？",
+              "options": [
+                "Embedding 太小",
+                "softmax 溢出",
+                "超出训练长度后出现未见过的旋转角",
+                "KV Cache 不足"
+              ],
+              "answer": 2,
+              "explain": "低频维度在训练中没覆盖完整周期，外推时分布外。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "PI、NTK、YaRN 的区别？",
+              "a": "· PI：位置 m→m/s，所有频率统一压缩，需微调，高频分辨率受损\n· NTK-aware：b'=b·s^(d/(d−2))，高频几乎不变、低频接近插值，可免训\n· NTK-by-parts/YaRN：按波长分段，高频不动、低频插值、中间渐变，再加注意力温度\n· 效果：YaRN 用约 0.1% 预训练数据微调即可扩到 64k-128k\n· 动态 NTK：推理时按当前长度动态调 base",
+              "level": "高频"
+            },
+            {
+              "q": "训练一个 128k 上下文模型要解决哪些问题？",
+              "a": "· 位置编码：调大 RoPE base 或用 YaRN\n· 显存：FlashAttention + 重计算 + 上下文并行（Ring Attention）\n· 数据：书籍、代码仓库等真实长文，按长度分桶，混入短数据\n· 训练策略：分阶段逐步加长\n· 推理：GQA/MLA、KV 量化、PagedAttention\n· 评测：NIAH、RULER、LongBench",
+              "level": "进阶"
+            },
+            {
+              "q": "Mistral 的滑动窗口注意力有什么好处？",
+              "a": "· 每个 token 只看最近 W 个 token，计算 O(n·W)\n· KV Cache 用环形缓冲，大小固定为 W\n· 多层堆叠后信息可传播 L·W 远\n· 缺点：精确远程检索变弱；常与全注意力层交替使用（如 Gemma 2）",
+              "level": "基础"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "llm_c3",
+      "title": "后训练",
+      "lessons": [
+        {
+          "id": "llm_sft",
+          "title": "SFT 与数据构造",
+          "summary": "指令微调的损失、模板与数据质量控制",
+          "minutes": 9,
+          "level": "入门",
+          "tags": [
+            "面试高频",
+            "数据"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "SFT 做什么"
+            },
+            {
+              "type": "text",
+              "text": "用（指令，回答）对继续做 next-token 训练，教模型遵循指令、学会对话格式和回答风格。知识主要来自预训练，SFT 更多是「激发」和「对齐格式」。"
+            },
+            {
+              "type": "formula",
+              "text": "L = −Σₜ∈回答 log P(yₜ | x, y₍<ₜ₎)",
+              "explain": [
+                "x：系统提示 + 用户指令（不计损失，label 置 −100）",
+                "yₜ：回答中第 t 个 token",
+                "多轮对话通常只对每轮 assistant 部分计算损失"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "SFT 数据构造流程",
+              "nodes": [
+                {
+                  "id": "seed",
+                  "label": "种子指令\n人工/开源",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "evol",
+                  "label": "扩充改写\nSelf-Instruct",
+                  "row": 0,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "gen",
+                  "label": "强模型/人工\n写回答",
+                  "row": 0,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "filter",
+                  "label": "规则过滤\n去重",
+                  "row": 1,
+                  "col": 2,
+                  "color": "orange"
+                },
+                {
+                  "id": "score",
+                  "label": "质量打分\nRM / LLM 评审",
+                  "row": 1,
+                  "col": 1,
+                  "color": "orange"
+                },
+                {
+                  "id": "mix",
+                  "label": "按能力配比\n混合",
+                  "row": 1,
+                  "col": 0,
+                  "color": "accent"
+                },
+                {
+                  "id": "train",
+                  "label": "SFT 训练",
+                  "row": 2,
+                  "col": 0,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "seed",
+                  "to": "evol"
+                },
+                {
+                  "from": "evol",
+                  "to": "gen"
+                },
+                {
+                  "from": "gen",
+                  "to": "filter"
+                },
+                {
+                  "from": "filter",
+                  "to": "score"
+                },
+                {
+                  "from": "score",
+                  "to": "mix"
+                },
+                {
+                  "from": "mix",
+                  "to": "train"
+                }
+              ],
+              "caption": "质量 > 数量，多样性 > 重复"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "多样性：覆盖写作、问答、数学、代码、多轮、角色扮演等任务",
+                "质量：事实正确、格式一致、无幻觉，难样本可用拒绝采样筛正确答案",
+                "去重：MinHash/embedding 近似去重，并去除与评测集重合的数据",
+                "安全：加入拒答样本，但避免过度拒答"
+              ]
+            },
+            {
+              "type": "table",
+              "headers": [
+                "来源",
+                "优点",
+                "缺点"
+              ],
+              "rows": [
+                [
+                  "人工标注",
+                  "质量高、可控",
+                  "贵、慢"
+                ],
+                [
+                  "强模型蒸馏",
+                  "便宜、量大",
+                  "继承教师错误"
+                ],
+                [
+                  "规则合成",
+                  "答案可验证",
+                  "分布单一"
+                ],
+                [
+                  "开源数据",
+                  "开箱即用",
+                  "质量参差、有污染"
+                ]
+              ]
+            },
+            {
+              "type": "code",
+              "lang": "python",
+              "text": "def build_labels(prompt_ids, answer_ids):\n    input_ids = prompt_ids + answer_ids + [eos_id]\n    # 指令部分不计损失\n    labels = [-100] * len(prompt_ids) + answer_ids + [eos_id]\n    return input_ids, labels\n"
+            },
+            {
+              "type": "bars",
+              "title": "代表性 SFT 数据规模",
+              "items": [
+                {
+                  "label": "LIMA",
+                  "value": 1
+                },
+                {
+                  "label": "LLaMA-2-Chat",
+                  "value": 27.5
+                },
+                {
+                  "label": "Alpaca",
+                  "value": 52
+                },
+                {
+                  "label": "Tulu 3",
+                  "value": 939
+                }
+              ],
+              "unit": "k 条",
+              "caption": "LIMA 用 1k 精选样本即取得不错的对话效果"
+            },
+            {
+              "type": "tip",
+              "kind": "insight",
+              "text": "LIMA 的「表面对齐假说」：模型的知识和能力几乎都在预训练中获得，SFT 主要教会它用哪种格式和风格与用户交互。"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "Packing 多条样本拼接时要重置位置并用块对角注意力掩码，否则样本间互相可见。SFT 轮数过多会遗忘通用能力，常训 2-3 epoch 并混入少量预训练数据。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "SFT 计算损失时，通常对哪部分 token 计算？",
+              "options": [
+                "整条序列",
+                "只有系统提示",
+                "只有回答部分",
+                "只有用户指令"
+              ],
+              "answer": 2,
+              "explain": "指令部分 label 置 −100 不计损失，只学习生成回答。"
+            },
+            {
+              "q": "LIMA 论文的核心结论是？",
+              "options": [
+                "SFT 数据越多越好",
+                "少量高质量数据即可完成对齐格式学习",
+                "必须用 RLHF",
+                "预训练不重要"
+              ],
+              "answer": 1,
+              "explain": "1k 条精选样本微调的 65B 模型效果可与大规模数据相比。"
+            },
+            {
+              "q": "用强模型蒸馏 SFT 数据的主要风险是？",
+              "options": [
+                "继承教师模型的错误和偏差",
+                "数据量太小",
+                "无法生成代码",
+                "token 太短"
+              ],
+              "answer": 0,
+              "explain": "学生会学到教师的幻觉和风格；且受许可证条款限制。"
+            },
+            {
+              "q": "多条样本 packing 成一条长序列训练时，必须注意？",
+              "options": [
+                "关闭 dropout",
+                "增大学习率",
+                "用 MLM 目标",
+                "防止样本间注意力互相可见"
+              ],
+              "answer": 3,
+              "explain": "要用块对角掩码并重置位置编号，否则跨样本污染。"
+            },
+            {
+              "q": "SFT 后模型通用能力下降，较合理的缓解方法是？",
+              "options": [
+                "增加 epoch",
+                "混入预训练数据或通用数据",
+                "去掉系统提示",
+                "提高温度"
+              ],
+              "answer": 1,
+              "explain": "混合通用数据、减少训练轮数或用 LoRA 都能缓解灾难性遗忘。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "SFT 数据怎么构造，怎么保证质量？",
+              "a": "· 来源：人工标注种子 + Self-Instruct/Evol-Instruct 扩充 + 强模型生成回答\n· 过滤：规则（长度、语言、格式）、去重（MinHash）、去除评测集污染\n· 打分：奖励模型或 LLM 评审打分，保留高分；数学代码用可验证答案做拒绝采样\n· 配比：按能力维度配比，小规模实验调比例\n· 原则：质量和多样性比数量重要",
+              "level": "高频"
+            },
+            {
+              "q": "SFT 和预训练在训练上有什么区别？",
+              "a": "· 数据：无标注文本 vs 指令-回答对，量级 T 级 vs 万到百万条\n· 损失：全部 token vs 只算回答 token\n· 格式：引入 chat template 和特殊 token\n· 超参：学习率更小（如 1e-5~2e-5），epoch 2-3\n· 目标：学知识 vs 学遵循指令和格式",
+              "level": "基础"
+            },
+            {
+              "q": "SFT 为什么会产生幻觉，怎么缓解？",
+              "a": "· 回答中包含模型预训练时没学到的知识，SFT 会教它「编造」出看似合理的内容\n· 缓解：回答尽量与模型已知知识一致，可先让模型自答再筛选\n· 加入「不知道」类样本，教模型拒答\n· 后续用 RLHF/DPO 惩罚事实错误",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "llm_lora",
+          "title": "LoRA 与 QLoRA",
+          "summary": "低秩分解原理、参数量计算与 4bit 量化微调",
+          "minutes": 10,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "计算题"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "低秩适配"
+            },
+            {
+              "type": "text",
+              "text": "假设微调时权重变化 ΔW 是低秩的。冻结原权重 W₀，只训练两个小矩阵 B、A，用它们的乘积表示 ΔW。"
+            },
+            {
+              "type": "formula",
+              "text": "h = W₀x + (α/r)·B·A·x",
+              "explain": [
+                "W₀ ∈ ℝ^(d×k)：冻结的预训练权重",
+                "B ∈ ℝ^(d×r)，A ∈ ℝ^(r×k)，r ≪ min(d,k)",
+                "α：缩放系数，α/r 让改变 r 时不必重调学习率"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "LoRA 结构",
+              "nodes": [
+                {
+                  "id": "x",
+                  "label": "输入 x (k 维)",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray",
+                  "span": 2
+                },
+                {
+                  "id": "w0",
+                  "label": "W₀ 冻结\nd×k",
+                  "row": 1,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "a",
+                  "label": "A：r×k\n高斯初始化",
+                  "row": 1,
+                  "col": 1,
+                  "color": "accent"
+                },
+                {
+                  "id": "b",
+                  "label": "B：d×r\n零初始化",
+                  "row": 2,
+                  "col": 1,
+                  "color": "accent"
+                },
+                {
+                  "id": "add",
+                  "label": "⊕ 求和",
+                  "row": 3,
+                  "col": 0,
+                  "color": "blue",
+                  "span": 2
+                },
+                {
+                  "id": "h",
+                  "label": "输出 h (d 维)",
+                  "row": 4,
+                  "col": 0,
+                  "color": "green",
+                  "span": 2
+                }
+              ],
+              "edges": [
+                {
+                  "from": "x",
+                  "to": "w0"
+                },
+                {
+                  "from": "x",
+                  "to": "a"
+                },
+                {
+                  "from": "a",
+                  "to": "b",
+                  "label": "r 维"
+                },
+                {
+                  "from": "w0",
+                  "to": "add"
+                },
+                {
+                  "from": "b",
+                  "to": "add",
+                  "label": "×α/r"
+                },
+                {
+                  "from": "add",
+                  "to": "h"
+                }
+              ],
+              "caption": "B 初始为 0，训练开始时 ΔW = 0，模型输出不变"
+            },
+            {
+              "type": "formula",
+              "text": "参数量：全量 d·k → LoRA r·(d + k)",
+              "explain": [
+                "例：d = k = 4096，r = 8",
+                "全量：4096² ≈ 16.8M；LoRA：8×8192 = 65,536，仅约 0.39%"
+              ]
+            },
+            {
+              "type": "text",
+              "text": "推理时可把 BA 合并进 W₀：W = W₀ + (α/r)BA，**不增加推理延迟**；也可不合并，同一底座挂多个 LoRA 服务多任务。"
+            },
+            {
+              "type": "bars",
+              "title": "7B 模型微调显存（粗估，不含激活）",
+              "items": [
+                {
+                  "label": "全量 Adam",
+                  "value": 112
+                },
+                {
+                  "label": "LoRA bf16 底座",
+                  "value": 16
+                },
+                {
+                  "label": "QLoRA 4bit 底座",
+                  "value": 5
+                }
+              ],
+              "unit": "GB",
+              "caption": "LoRA 省掉了绝大部分梯度和优化器状态"
+            },
+            {
+              "type": "heading",
+              "text": "QLoRA"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "NF4：按正态分布分位点设计的 4bit 数据类型，适合近似正态的权重",
+                "双重量化：对量化常数再量化一次，平均每参数再省约 0.37 bit",
+                "分页优化器：显存峰值时把优化器状态换到 CPU 内存",
+                "计算时把 4bit 权重反量化为 bf16 再与 LoRA 支路相加，梯度只流向 LoRA 参数"
+              ]
+            },
+            {
+              "type": "table",
+              "headers": [
+                "方式",
+                "可训练参数",
+                "显存",
+                "效果"
+              ],
+              "rows": [
+                [
+                  "全量微调",
+                  "100%",
+                  "最高",
+                  "上限最高"
+                ],
+                [
+                  "LoRA",
+                  "<1%",
+                  "中",
+                  "接近全量"
+                ],
+                [
+                  "QLoRA",
+                  "<1%",
+                  "最低",
+                  "略低于 LoRA"
+                ]
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "LoRA 加在哪：原论文只加 Wq、Wv，实践中加在所有线性层（q/k/v/o/gate/up/down）效果更好。r 常取 8-64，任务越难、数据越多 r 越大。"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "LoRA 学习率要比全量微调高一个量级（常用 1e-4 ~ 2e-4）。如果 A、B 都初始化为 0，梯度也为 0，训练不动。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "LoRA 中 B 矩阵初始化为 0 的目的是？",
+              "options": [
+                "加速收敛",
+                "让训练开始时 ΔW=0，不改变原模型输出",
+                "减少参数量",
+                "防止过拟合"
+              ],
+              "answer": 1,
+              "explain": "A 随机、B 为 0，保证初始输出与原模型一致，同时 B 仍有非零梯度。"
+            },
+            {
+              "q": "d=k=4096、r=16 时，一个矩阵的 LoRA 参数量是？",
+              "options": [
+                "131,072",
+                "65,536",
+                "16.8M",
+                "4,096"
+              ],
+              "answer": 0,
+              "explain": "r·(d+k) = 16 × 8192 = 131,072。"
+            },
+            {
+              "q": "LoRA 合并权重后推理延迟会？",
+              "options": [
+                "增加一倍",
+                "增加 r 倍",
+                "不增加",
+                "无法合并"
+              ],
+              "answer": 2,
+              "explain": "W = W₀ + (α/r)BA 合并为一个矩阵，与原模型结构相同。"
+            },
+            {
+              "q": "QLoRA 中 NF4 的设计依据是？",
+              "options": [
+                "均匀分布",
+                "权重近似正态分布的分位点",
+                "指数分布",
+                "对数刻度"
+              ],
+              "answer": 1,
+              "explain": "NF4 让每个量化区间内正态分布的概率质量相等，信息论上最优。"
+            },
+            {
+              "q": "QLoRA 训练时梯度流向哪些参数？",
+              "options": [
+                "全部参数",
+                "4bit 底座权重",
+                "量化常数",
+                "只有 LoRA 的 A、B"
+              ],
+              "answer": 3,
+              "explain": "底座冻结并量化，反向时梯度穿过反量化后的权重，只更新 LoRA 参数。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "讲讲 LoRA 的原理和超参怎么选。",
+              "a": "· 假设 ΔW 低秩，ΔW = BA，B∈ℝ^(d×r)、A∈ℝ^(r×k)，冻结 W₀\n· 初始化：A 高斯、B 零，起点等于原模型\n· 缩放 α/r：常设 α=2r 或 α=16/32\n· r：8-64，数据多/任务难取大\n· 位置：所有线性层效果最好\n· 学习率：1e-4~2e-4，比全量大\n· 推理可合并，不增加延迟",
+              "level": "高频"
+            },
+            {
+              "q": "LoRA 能省多少显存？算一下。",
+              "a": "· 7B 全量 Adam：16B/参数 → 约 112GB\n· LoRA：底座 bf16 14GB（无梯度、无优化器状态）\n· LoRA 参数：若 r=16 加在所有线性层，约 40M 参数，状态 ×16B ≈ 0.64GB\n· QLoRA：底座 4bit 约 3.5-4GB\n· 激活仍需额外显存，可开梯度检查点",
+              "level": "高频"
+            },
+            {
+              "q": "LoRA 和全量微调效果差距在哪？有哪些改进？",
+              "a": "· 低秩约束限制了表达力，在需要注入大量新知识（如持续预训练、新语言）时差距明显\n· 改进：DoRA 把权重分解为幅度和方向分别更新；LoRA+ 给 B 更大学习率；PiSSA 用 SVD 主成分初始化；AdaLoRA 动态分配秩",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "llm_rlhf",
+          "title": "RLHF：奖励模型 + PPO",
+          "summary": "三阶段流程、四个模型与 PPO 目标函数",
+          "minutes": 13,
+          "level": "高级",
+          "tags": [
+            "面试高频",
+            "强化学习"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "三阶段流程"
+            },
+            {
+              "type": "text",
+              "text": "InstructGPT 流程：① SFT；② 采样多个回答让人类排序，训练奖励模型 RM；③ 用 PPO 优化策略，使 RM 分数高且不偏离 SFT 模型太远。"
+            },
+            {
+              "type": "diagram",
+              "title": "RLHF 整体流程",
+              "nodes": [
+                {
+                  "id": "sft",
+                  "label": "SFT 模型",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "sample",
+                  "label": "对同一问题\n采样多个回答",
+                  "row": 0,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "human",
+                  "label": "人类偏好排序",
+                  "row": 0,
+                  "col": 2,
+                  "color": "orange"
+                },
+                {
+                  "id": "rm",
+                  "label": "奖励模型 RM",
+                  "row": 0,
+                  "col": 3,
+                  "color": "accent"
+                },
+                {
+                  "id": "actor",
+                  "label": "Actor 策略\n(可训练)",
+                  "row": 2,
+                  "col": 0,
+                  "color": "accent"
+                },
+                {
+                  "id": "ref",
+                  "label": "Reference\n(冻结)",
+                  "row": 2,
+                  "col": 1,
+                  "color": "gray"
+                },
+                {
+                  "id": "reward",
+                  "label": "RM 打分\n(冻结)",
+                  "row": 2,
+                  "col": 2,
+                  "color": "gray"
+                },
+                {
+                  "id": "critic",
+                  "label": "Critic 价值\n(可训练)",
+                  "row": 2,
+                  "col": 3,
+                  "color": "accent"
+                },
+                {
+                  "id": "ppo",
+                  "label": "PPO：奖励−β·KL",
+                  "row": 3,
+                  "col": 0,
+                  "color": "green",
+                  "span": 4
+                }
+              ],
+              "edges": [
+                {
+                  "from": "sft",
+                  "to": "sample"
+                },
+                {
+                  "from": "sample",
+                  "to": "human"
+                },
+                {
+                  "from": "human",
+                  "to": "rm"
+                },
+                {
+                  "from": "sft",
+                  "to": "actor",
+                  "label": "初始化"
+                },
+                {
+                  "from": "sft",
+                  "to": "ref",
+                  "label": "复制"
+                },
+                {
+                  "from": "rm",
+                  "to": "reward",
+                  "label": "复用"
+                },
+                {
+                  "from": "actor",
+                  "to": "ppo"
+                },
+                {
+                  "from": "ref",
+                  "to": "ppo",
+                  "label": "KL"
+                },
+                {
+                  "from": "reward",
+                  "to": "ppo",
+                  "label": "r"
+                },
+                {
+                  "from": "critic",
+                  "to": "ppo",
+                  "label": "V(s)"
+                }
+              ],
+              "caption": "PPO 阶段同时有 4 个模型"
+            },
+            {
+              "type": "formula",
+              "text": "L_RM = −log σ( r(x, y_w) − r(x, y_l) )",
+              "explain": [
+                "y_w、y_l：人类偏好的回答和较差的回答",
+                "r(x,y)：奖励模型输出的标量分数",
+                "σ：sigmoid；即 Bradley-Terry 模型的负对数似然"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "R(x, y) = r_φ(x, y) − β · log(π_θ(y|x) / π_ref(y|x))",
+              "explain": [
+                "r_φ：奖励模型分数，通常只给最后一个 token",
+                "π_θ：当前策略；π_ref：冻结的 SFT 模型",
+                "β：KL 系数，防止模型偏离太远、钻 RM 空子"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "L_clip = E[ min( ρ·A, clip(ρ, 1−ε, 1+ε)·A ) ]",
+              "explain": [
+                "ρ = π_θ(a|s) / π_old(a|s)：新旧策略概率比",
+                "A：优势，由 GAE 用 Critic 的 V(s) 估计",
+                "ε：裁剪范围，常取 0.2，限制单步更新幅度"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "PPO 训练循环",
+              "nodes": [
+                {
+                  "id": "roll",
+                  "label": "Rollout\nActor 生成回答",
+                  "row": 0,
+                  "col": 0,
+                  "color": "blue"
+                },
+                {
+                  "id": "score",
+                  "label": "打分\nRM + KL 惩罚",
+                  "row": 0,
+                  "col": 1,
+                  "color": "orange"
+                },
+                {
+                  "id": "gae",
+                  "label": "Critic 估值\nGAE 算优势",
+                  "row": 0,
+                  "col": 2,
+                  "color": "purple"
+                },
+                {
+                  "id": "upd",
+                  "label": "多个 epoch\n小批量更新",
+                  "row": 1,
+                  "col": 2,
+                  "color": "accent"
+                },
+                {
+                  "id": "next",
+                  "label": "新一轮 rollout",
+                  "row": 1,
+                  "col": 1,
+                  "color": "gray"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "roll",
+                  "to": "score"
+                },
+                {
+                  "from": "score",
+                  "to": "gae"
+                },
+                {
+                  "from": "gae",
+                  "to": "upd"
+                },
+                {
+                  "from": "upd",
+                  "to": "next"
+                },
+                {
+                  "from": "next",
+                  "to": "roll",
+                  "dashed": true
+                }
+              ]
+            },
+            {
+              "type": "table",
+              "headers": [
+                "模型",
+                "作用",
+                "是否训练"
+              ],
+              "rows": [
+                [
+                  "Actor",
+                  "生成回答的策略",
+                  "是"
+                ],
+                [
+                  "Critic",
+                  "估计状态价值 V",
+                  "是"
+                ],
+                [
+                  "Reward",
+                  "给回答打分",
+                  "否"
+                ],
+                [
+                  "Reference",
+                  "提供 KL 约束",
+                  "否"
+                ]
+              ]
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "显存与算力开销大：4 个模型，生成阶段慢",
+                "Reward hacking：策略找到 RM 的漏洞，如回答变长、堆砌客套话",
+                "超参敏感：β、ε、学习率、Critic 预热都影响稳定性",
+                "奖励模型的质量决定上限，需持续用新策略的样本迭代"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "为什么要 KL 惩罚：RM 只在 SFT 分布附近可靠，策略偏离太远时 RM 分数失真，会出现 reward hacking；KL 还能保持语言流畅和多样性。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "奖励模型的训练损失来自哪个模型？",
+              "options": [
+                "Bradley-Terry 成对比较",
+                "交叉熵多分类",
+                "MSE 回归绝对分数",
+                "对比学习 InfoNCE"
+              ],
+              "answer": 0,
+              "explain": "−log σ(r_w − r_l)，只学相对偏好，绝对分数无意义。"
+            },
+            {
+              "q": "PPO 阶段哪两个模型参数会被更新？",
+              "options": [
+                "Reward 和 Reference",
+                "Actor 和 Reward",
+                "Actor 和 Critic",
+                "只有 Reference"
+              ],
+              "answer": 2,
+              "explain": "Reward 与 Reference 冻结；Actor 是策略，Critic 估价值。"
+            },
+            {
+              "q": "PPO 中 clip(ρ, 1−ε, 1+ε) 的作用是？",
+              "options": [
+                "加快采样",
+                "限制新旧策略差异，稳定更新",
+                "增大奖励",
+                "替代 KL"
+              ],
+              "answer": 1,
+              "explain": "比率超出范围时梯度被截断，防止一步更新过大。"
+            },
+            {
+              "q": "RLHF 中 KL 系数 β 设得太小，最可能出现？",
+              "options": [
+                "模型几乎不变",
+                "训练更慢",
+                "Critic 不收敛",
+                "Reward hacking，输出偏离正常语言"
+              ],
+              "answer": 3,
+              "explain": "约束太弱，策略会为了高 RM 分数生成怪异或冗长的文本。"
+            },
+            {
+              "q": "RLHF 中优势 A 通常怎么估计？",
+              "options": [
+                "直接用 RM 分数",
+                "用 Critic 和 GAE",
+                "人工标注",
+                "取 KL 散度"
+              ],
+              "answer": 1,
+              "explain": "GAE 用 TD 残差 δ = r + γV(s') − V(s) 的指数加权和估计优势。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "讲一下 RLHF 的完整流程。",
+              "a": "· SFT：在指令数据上微调得到初始策略\n· RM：对同一 prompt 采样多个回答，人工排序，用 −log σ(r_w−r_l) 训练，常由 SFT 模型加标量头初始化\n· PPO：Actor 生成回答 → RM 打分并减去 β·KL(π‖π_ref) → Critic+GAE 算优势 → clip 目标更新 Actor，MSE 更新 Critic\n· 迭代：用新策略采样再标注，更新 RM",
+              "level": "高频"
+            },
+            {
+              "q": "RLHF 训练中遇到 reward hacking 怎么办？",
+              "a": "· 现象：RM 分数上升但人工评估下降，回答变长、重复、谄媚\n· 加大 KL 系数或用自适应 KL\n· 长度惩罚或长度归一化奖励\n· 多个 RM 集成、约束 RM 分数上限\n· 定期用新样本重新标注、更新 RM\n· 早停，以人工/独立评测为准",
+              "level": "高频"
+            },
+            {
+              "q": "PPO 里 Critic 的作用？能去掉吗？",
+              "a": "· Critic 估计 V(s)，作为基线降低策略梯度方差，配合 GAE 得到 token 级优势\n· 代价：与 Actor 同规模，显存和计算翻倍，且需预热\n· 可去掉：GRPO 用同一问题多个回答的组内平均作基线；RLOO、ReMax 也用采样基线\n· DPO 则直接绕开 RL",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "llm_dpo_grpo",
+          "title": "DPO 与 GRPO",
+          "summary": "免 RM 的偏好优化与免 Critic 的组内相对 RL",
+          "minutes": 12,
+          "level": "高级",
+          "tags": [
+            "面试高频",
+            "手推公式"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "DPO：直接偏好优化"
+            },
+            {
+              "type": "text",
+              "text": "关键推导：带 KL 约束的奖励最大化问题有闭式最优解。把奖励用策略反解出来，代入 Bradley-Terry 模型，配分函数 Z(x) 抵消，得到只含策略的损失。"
+            },
+            {
+              "type": "formula",
+              "text": "π*(y|x) = π_ref(y|x) · exp(r(x,y)/β) / Z(x)",
+              "explain": [
+                "Z(x)：配分函数，对所有回答求和，无法直接计算",
+                "反解得 r = β·log(π*/π_ref) + β·log Z(x)"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "L_DPO = −log σ( β·log(π_θ(y_w)/π_ref(y_w)) − β·log(π_θ(y_l)/π_ref(y_l)) )",
+              "explain": [
+                "y_w、y_l：偏好和非偏好回答（省略条件 x）",
+                "β·log(π_θ/π_ref)：隐式奖励",
+                "β：越大越贴近参考模型，常取 0.1"
+              ]
+            },
+            {
+              "type": "plot",
+              "title": "DPO：偏好概率 σ(隐式奖励差)",
+              "xmin": -5,
+              "xmax": 5,
+              "curves": [
+                {
+                  "fn": "sigmoid",
+                  "label": "σ(Δ)"
+                },
+                {
+                  "fn": "softplus",
+                  "label": "log(1+eˣ)"
+                }
+              ],
+              "ymin": 0,
+              "ymax": 5,
+              "caption": "损失 = softplus(−Δ)，Δ 越大损失越小，梯度随之减弱"
+            },
+            {
+              "type": "heading",
+              "text": "GRPO：组相对策略优化"
+            },
+            {
+              "type": "text",
+              "text": "DeepSeekMath 提出、R1 推理训练所用。对每个问题采样 G 个回答，用组内奖励的均值和标准差算优势，去掉 Critic。"
+            },
+            {
+              "type": "formula",
+              "text": "Âᵢ = (rᵢ − mean(r₁…r_G)) / std(r₁…r_G)",
+              "explain": [
+                "rᵢ：第 i 个回答的奖励，可由规则验证器（答案对错、格式）给出",
+                "Âᵢ：该回答所有 token 共享的优势",
+                "目标仍用 PPO clip，并把 KL(π_θ‖π_ref) 直接加进损失"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "GRPO 流程",
+              "nodes": [
+                {
+                  "id": "q",
+                  "label": "问题 q",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "samp",
+                  "label": "采样 G 个回答\no₁ … o_G",
+                  "row": 0,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "rew",
+                  "label": "规则/RM 打分\nr₁ … r_G",
+                  "row": 0,
+                  "col": 2,
+                  "color": "orange"
+                },
+                {
+                  "id": "norm",
+                  "label": "组内标准化\n得优势 Âᵢ",
+                  "row": 1,
+                  "col": 2,
+                  "color": "purple"
+                },
+                {
+                  "id": "upd",
+                  "label": "PPO-clip 更新\n+ β·KL",
+                  "row": 1,
+                  "col": 1,
+                  "color": "accent"
+                },
+                {
+                  "id": "ref",
+                  "label": "Reference\n冻结",
+                  "row": 1,
+                  "col": 0,
+                  "color": "gray"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "q",
+                  "to": "samp"
+                },
+                {
+                  "from": "samp",
+                  "to": "rew"
+                },
+                {
+                  "from": "rew",
+                  "to": "norm"
+                },
+                {
+                  "from": "norm",
+                  "to": "upd"
+                },
+                {
+                  "from": "ref",
+                  "to": "upd",
+                  "label": "KL"
+                }
+              ],
+              "caption": "无 Critic，也可无奖励模型"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "维度",
+                "PPO",
+                "DPO",
+                "GRPO"
+              ],
+              "rows": [
+                [
+                  "模型数",
+                  "4",
+                  "2",
+                  "2-3"
+                ],
+                [
+                  "在线采样",
+                  "是",
+                  "否（离线）",
+                  "是"
+                ],
+                [
+                  "Critic",
+                  "需要",
+                  "不需要",
+                  "不需要"
+                ],
+                [
+                  "优势/信号",
+                  "GAE",
+                  "偏好对",
+                  "组内归一化"
+                ],
+                [
+                  "擅长",
+                  "通用对齐",
+                  "便宜稳定",
+                  "可验证推理"
+                ]
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "DPO 相对 PPO：优点是简单、稳定、显存省、无需采样和 RM；缺点是离线数据与当前策略分布不一致，泛化和上限不如在线 RL，且容易过拟合偏好数据。"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "DPO 训练中常见 chosen 和 rejected 的对数概率一起下降，只是 rejected 降得更多，可能损害生成质量。可加 SFT 损失项或改用 IPO/SimPO 等变体。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "DPO 能去掉奖励模型的关键是？",
+              "options": [
+                "用人工替代 RM",
+                "最优策略闭式解使奖励可由策略表示，Z(x) 抵消",
+                "不再需要偏好数据",
+                "用 MSE 代替 sigmoid"
+              ],
+              "answer": 1,
+              "explain": "奖励写成 β·log(π/π_ref)+β·log Z，BT 模型取差时 Z 消掉。"
+            },
+            {
+              "q": "DPO 中 β 增大意味着？",
+              "options": [
+                "对参考模型的约束更强",
+                "学习率变大",
+                "更偏离参考模型",
+                "采样更多"
+              ],
+              "answer": 0,
+              "explain": "β 对应 RLHF 中 KL 约束强度，越大策略越接近 π_ref。"
+            },
+            {
+              "q": "GRPO 用什么代替 Critic 提供基线？",
+              "options": [
+                "Reference 模型",
+                "人工打分",
+                "同一问题多个回答的组内奖励均值",
+                "固定常数 0"
+              ],
+              "answer": 2,
+              "explain": "组内均值作基线、标准差归一化，节省一个与策略同规模的模型。"
+            },
+            {
+              "q": "下列哪种方法是离线的（不需要训练时采样）？",
+              "options": [
+                "PPO",
+                "GRPO",
+                "RLOO",
+                "DPO"
+              ],
+              "answer": 3,
+              "explain": "DPO 只用预先收集的偏好对，训练时不生成新回答。"
+            },
+            {
+              "q": "GRPO 中若一组 G 个回答奖励完全相同，会怎样？",
+              "options": [
+                "优势全为 0，这组样本不提供策略梯度",
+                "优势为 1",
+                "训练报错",
+                "KL 变成 0"
+              ],
+              "answer": 0,
+              "explain": "均值相减后为 0，因此常过滤全对或全错的题目（如 DAPO 的动态采样）。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "DPO 相对 PPO 的优劣？",
+              "a": "优点：\n· 不需要 RM 和 Critic，只有策略和参考 2 个模型，显存省\n· 无在线采样，训练像 SFT 一样简单稳定，超参少\n缺点：\n· 离线数据，分布与当前策略不匹配，泛化差\n· 易过拟合，chosen 概率也可能下降\n· 无法利用可验证奖励持续探索，推理任务上限不如在线 RL\n· 改进：在线/迭代 DPO、IPO、SimPO、KTO",
+              "level": "高频"
+            },
+            {
+              "q": "推导 DPO 损失。",
+              "a": "· 目标：max E[r(x,y)] − β·KL(π‖π_ref)\n· 闭式解：π*(y|x)=π_ref(y|x)exp(r/β)/Z(x)\n· 反解：r(x,y)=β·log(π*/π_ref)+β·log Z(x)\n· 代入 BT：P(y_w≻y_l)=σ(r_w−r_l)，Z(x) 抵消\n· 用 π_θ 代替 π*，最小化负对数似然即得 L_DPO",
+              "level": "高频"
+            },
+            {
+              "q": "GRPO 和 PPO 有什么不同，为什么适合推理任务？",
+              "a": "· 去掉 Critic：对每题采样 G 个回答，用 (r−mean)/std 作为优势\n· KL 直接放进损失，而不是加到奖励里\n· 推理题有可验证答案，可用规则奖励，免 RM，减少 reward hacking\n· 组内比较天然适合「同题多解」\n· 问题：全对/全错组无梯度、长度偏置；DAPO、Dr.GRPO 做了修正",
+              "level": "进阶"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "llm_c4",
+      "title": "推理",
+      "lessons": [
+        {
+          "id": "llm_kvcache_flash",
+          "title": "KV Cache 与 FlashAttn",
+          "summary": "KV 显存计算与 IO 感知的分块注意力",
+          "minutes": 12,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "计算题"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "KV Cache"
+            },
+            {
+              "type": "text",
+              "text": "自回归解码时，历史 token 的 K、V 不会改变。把它们缓存下来，每步只为新 token 计算 Q、K、V，再与缓存做注意力，避免重复计算整个前缀。"
+            },
+            {
+              "type": "formula",
+              "text": "KV 显存 = 2 × L × n_kv × d_head × s × b × p",
+              "explain": [
+                "2：K 和 V；L：层数",
+                "n_kv：KV 头数；d_head：每头维度",
+                "s：序列长度；b：batch；p：每元素字节数（fp16 为 2）"
+              ]
+            },
+            {
+              "type": "text",
+              "text": "**例：LLaMA-2 7B**（L=32、n_kv=32、d_head=128、fp16）：每 token 2×32×32×128×2 B = 512 KB；s=4096、b=1 为 2 GB；b=32 达 64 GB，超过权重。"
+            },
+            {
+              "type": "bars",
+              "title": "每 token KV Cache（fp16）",
+              "items": [
+                {
+                  "label": "LLaMA-2 7B (MHA)",
+                  "value": 512
+                },
+                {
+                  "label": "LLaMA-2 70B (GQA-8)",
+                  "value": 320
+                },
+                {
+                  "label": "LLaMA-3 8B (GQA-8)",
+                  "value": 128
+                },
+                {
+                  "label": "DeepSeek-V2 (MLA)",
+                  "value": 67.5
+                }
+              ],
+              "unit": "KB",
+              "caption": "GQA 和 MLA 都在压缩 KV"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "Prefill 阶段一次处理整段 prompt，是计算瓶颈；Decode 阶段每步一个 token，要读全部权重和 KV，是显存带宽瓶颈。两者优化方向不同。"
+            },
+            {
+              "type": "heading",
+              "text": "FlashAttention"
+            },
+            {
+              "type": "text",
+              "text": "标准注意力把 n×n 的分数矩阵 S 和 P 写回 HBM 再读出，瓶颈在访存。FA 把 Q、K、V 分块读入片上 SRAM，用 online softmax 逐块合并结果，n×n 矩阵从不落地。"
+            },
+            {
+              "type": "diagram",
+              "title": "FlashAttention 分块计算",
+              "nodes": [
+                {
+                  "id": "hbm",
+                  "label": "HBM：Q、K、V",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray",
+                  "span": 2
+                },
+                {
+                  "id": "loadq",
+                  "label": "取 Q 块 Qᵢ\n到 SRAM",
+                  "row": 1,
+                  "col": 0,
+                  "color": "blue"
+                },
+                {
+                  "id": "loadk",
+                  "label": "循环取 K、V 块\nKⱼ、Vⱼ",
+                  "row": 1,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "s",
+                  "label": "Sᵢⱼ = QᵢKⱼᵀ",
+                  "row": 2,
+                  "col": 1,
+                  "color": "accent"
+                },
+                {
+                  "id": "soft",
+                  "label": "online softmax\n更新 m、ℓ",
+                  "row": 3,
+                  "col": 1,
+                  "color": "accent"
+                },
+                {
+                  "id": "acc",
+                  "label": "按比例缩放\n累加 Oᵢ",
+                  "row": 3,
+                  "col": 0,
+                  "color": "purple"
+                },
+                {
+                  "id": "out",
+                  "label": "Oᵢ 写回 HBM",
+                  "row": 4,
+                  "col": 0,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "hbm",
+                  "to": "loadq"
+                },
+                {
+                  "from": "hbm",
+                  "to": "loadk"
+                },
+                {
+                  "from": "loadk",
+                  "to": "s"
+                },
+                {
+                  "from": "loadq",
+                  "to": "s"
+                },
+                {
+                  "from": "s",
+                  "to": "soft"
+                },
+                {
+                  "from": "soft",
+                  "to": "acc"
+                },
+                {
+                  "from": "acc",
+                  "to": "loadk",
+                  "label": "下一块",
+                  "dashed": true
+                },
+                {
+                  "from": "acc",
+                  "to": "out",
+                  "label": "全部完成"
+                }
+              ],
+              "caption": "只保存每行的 max m 与求和 ℓ 用于反向"
+            },
+            {
+              "type": "formula",
+              "text": "m' = max(m, m̃)，ℓ' = e^(m−m') ℓ + e^(m̃−m') ℓ̃",
+              "explain": [
+                "m、ℓ：已处理块的行最大值与指数和",
+                "m̃、ℓ̃：当前块的行最大值与指数和",
+                "已有输出 O 同样乘 e^(m−m') 重新缩放，最后除以 ℓ"
+              ]
+            },
+            {
+              "type": "table",
+              "headers": [
+                "指标",
+                "标准注意力",
+                "FlashAttention"
+              ],
+              "rows": [
+                [
+                  "结果",
+                  "精确",
+                  "精确（非近似）"
+                ],
+                [
+                  "额外显存",
+                  "O(n²)",
+                  "O(n)"
+                ],
+                [
+                  "HBM 访问",
+                  "Θ(nd + n²)",
+                  "Θ(n²d²/M)"
+                ],
+                [
+                  "反向",
+                  "读存好的 P",
+                  "分块重算 P"
+                ]
+              ]
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "FA2：减少非矩阵乘运算，沿序列维并行，交换内外循环，利用率约翻倍",
+                "FA3：针对 Hopper，用 TMA 异步、warp 专用化和 FP8",
+                "解码阶段用 FlashDecoding 沿 KV 长度切分并行",
+                "M 是 SRAM 大小，d² 远小于 M 时访存大幅下降"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "FA 的 FLOPs 并没减少，反向重算甚至略多，但注意力是访存瓶颈而非算力瓶颈，减少 HBM 读写后整体快 2-4 倍，并把显存从 O(n²) 降到 O(n)。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "KV Cache 公式 2×L×n_kv×d_head×s×b×p 中的 2 表示？",
+              "options": [
+                "fp16 的 2 字节",
+                "K 和 V 两份",
+                "前向反向",
+                "双向注意力"
+              ],
+              "answer": 1,
+              "explain": "K、V 各存一份；字节数由 p 单独表示。"
+            },
+            {
+              "q": "LLaMA-3 8B（32 层，8 个 KV 头，d_head=128）fp16 下每 token KV 约为？",
+              "options": [
+                "128 KB",
+                "512 KB",
+                "32 KB",
+                "1 MB"
+              ],
+              "answer": 0,
+              "explain": "2×32×8×128×2 B = 131,072 B = 128 KB。"
+            },
+            {
+              "q": "Decode 阶段的主要瓶颈是？",
+              "options": [
+                "算力",
+                "网络带宽",
+                "显存带宽",
+                "CPU 调度"
+              ],
+              "answer": 2,
+              "explain": "每步只算一个 token，却要读全部权重和 KV，算术强度低。"
+            },
+            {
+              "q": "关于 FlashAttention，说法正确的是？",
+              "options": [
+                "是一种稀疏近似注意力",
+                "减少了 FLOPs",
+                "需要重新训练模型",
+                "结果精确，通过减少 HBM 访问加速"
+              ],
+              "answer": 3,
+              "explain": "FA 计算结果与标准注意力一致，靠分块和 online softmax 减少访存。"
+            },
+            {
+              "q": "FlashAttention 反向时如何得到注意力矩阵 P？",
+              "options": [
+                "从 HBM 读取前向保存的 P",
+                "用保存的 m、ℓ 分块重算",
+                "用近似公式",
+                "不需要 P"
+              ],
+              "answer": 1,
+              "explain": "只保存 O 和每行统计量，反向时重算，用计算换访存。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "KV Cache 显存怎么算？举个例子。",
+              "a": "· 公式：2×L×n_kv×d_head×s×b×字节数\n· LLaMA-2 7B：L=32，n_kv=32，d_head=128，fp16 → 每 token 512KB\n· s=4096、b=1 → 2GB；b=32 → 64GB，超过 13GB 权重\n· LLaMA-3 8B 用 GQA-8 → 每 token 128KB，降为 1/4\n· 减小手段：GQA/MQA、MLA、KV 量化（INT8/FP8）、滑窗、PagedAttention 减少碎片",
+              "level": "高频"
+            },
+            {
+              "q": "FlashAttention 为什么快？",
+              "a": "· GPU 上注意力受限于 HBM 读写，n×n 的 S、P 矩阵读写代价大\n· 分块：Q、K、V 块装入 SRAM，在片上完成 QKᵀ、softmax、乘 V\n· online softmax：维护行最大值和指数和，块间重新缩放合并，结果精确\n· 反向重算 P，不存 n×n 矩阵，显存 O(n)\n· 算子融合减少 kernel 启动\n· FLOPs 不变，访存减少，速度提升 2-4 倍",
+              "level": "高频"
+            },
+            {
+              "q": "为什么只缓存 K、V，不缓存 Q？",
+              "a": "· 新 token 的注意力需要它自己的 q 与所有历史 k 做内积，再对历史 v 加权\n· 历史 token 的 q 只在计算它们自己的输出时用过，之后不再需要\n· 因果掩码保证历史输出不受新 token 影响，所以历史 K、V 可复用",
+              "level": "基础"
+            }
+          ]
+        },
+        {
+          "id": "llm_quant",
+          "title": "量化：INT8/INT4/GPTQ/AWQ",
+          "summary": "量化公式、离群值问题与主流 PTQ 方法",
+          "minutes": 12,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "部署"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "量化基础"
+            },
+            {
+              "type": "formula",
+              "text": "q = clamp(round(x / s) + z, 0, 2ᵇ − 1)，x̂ = s·(q − z)",
+              "explain": [
+                "s：缩放因子，非对称时 s = (max − min)/(2ᵇ − 1)",
+                "z：零点；对称量化 z = 0",
+                "b：比特数；x̂：反量化值，误差 x − x̂ 即量化噪声"
+              ]
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "粒度：per-tensor 粗、per-channel 按输出通道、per-group 每 64/128 个元素一组",
+                "对象：W 仅量化权重（W4A16），WA 同时量化激活（W8A8）",
+                "时机：PTQ 训练后量化，只需少量校准数据；QAT 训练中模拟量化",
+                "KV Cache 量化：INT8/FP8，长上下文收益最大"
+              ]
+            },
+            {
+              "type": "bars",
+              "title": "7B 模型权重显存",
+              "items": [
+                {
+                  "label": "FP32",
+                  "value": 28
+                },
+                {
+                  "label": "FP16/BF16",
+                  "value": 14
+                },
+                {
+                  "label": "INT8",
+                  "value": 7
+                },
+                {
+                  "label": "INT4",
+                  "value": 3.5
+                }
+              ],
+              "unit": "GB",
+              "caption": "INT4 group 量化还需存少量缩放因子"
+            },
+            {
+              "type": "text",
+              "text": "**离群值问题**：大模型激活中少数通道幅度极大（可达其他通道上百倍），per-tensor 量化时其他通道几乎全被量化成 0。权重分布平滑得多，更容易量化。"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "方法",
+                "类型",
+                "核心思想"
+              ],
+              "rows": [
+                [
+                  "LLM.int8()",
+                  "W8A8",
+                  "离群通道用 fp16"
+                ],
+                [
+                  "SmoothQuant",
+                  "W8A8",
+                  "把激活难度迁到权重"
+                ],
+                [
+                  "GPTQ",
+                  "W4A16",
+                  "逐列量化+误差补偿"
+                ],
+                [
+                  "AWQ",
+                  "W4A16",
+                  "按激活缩放显著权重"
+                ]
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "GPTQ：δ = −(w_q − quant(w_q)) / [H⁻¹]_qq · H⁻¹_{:,q}",
+              "explain": [
+                "H = 2XXᵀ：层输出误差对权重的 Hessian，X 为校准输入",
+                "w_q：当前量化的列；δ：对其余未量化列的更新",
+                "源自 OBS：量化一列后调整剩余列，补偿输出误差"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "AWQ：y = Q(W·diag(s)) · (diag(s)⁻¹·X)，s = s_X^α",
+              "explain": [
+                "s_X：各输入通道激活的平均幅度",
+                "约 1% 显著通道放大后量化，相对误差变小",
+                "α：在校准集上网格搜索；无需反向传播"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "PTQ 流程（以 AWQ/GPTQ 为例）",
+              "nodes": [
+                {
+                  "id": "calib",
+                  "label": "校准数据\n128 条",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "stat",
+                  "label": "逐层前向\n收集激活",
+                  "row": 0,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "search",
+                  "label": "求缩放 s\n或 Hessian",
+                  "row": 0,
+                  "col": 2,
+                  "color": "accent"
+                },
+                {
+                  "id": "q",
+                  "label": "按 group 量化\n权重",
+                  "row": 1,
+                  "col": 2,
+                  "color": "accent"
+                },
+                {
+                  "id": "pack",
+                  "label": "打包 INT4\n存 s、z",
+                  "row": 1,
+                  "col": 1,
+                  "color": "purple"
+                },
+                {
+                  "id": "kernel",
+                  "label": "推理 kernel\n反量化+GEMM",
+                  "row": 1,
+                  "col": 0,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "calib",
+                  "to": "stat"
+                },
+                {
+                  "from": "stat",
+                  "to": "search"
+                },
+                {
+                  "from": "search",
+                  "to": "q"
+                },
+                {
+                  "from": "q",
+                  "to": "pack"
+                },
+                {
+                  "from": "pack",
+                  "to": "kernel"
+                }
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "W4A16 为什么能加速 decode：decode 是显存带宽瓶颈，权重读取量降为 1/4，算前在寄存器里反量化成 fp16 再计算。大 batch 的 prefill 是算力瓶颈，W4A16 收益就小，W8A8/FP8 更合适。"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "量化后要在下游任务上评测，不只看困惑度。数学、代码和长上下文任务对量化更敏感；小模型比大模型更容易掉点。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "对称量化与非对称量化的区别是？",
+              "options": [
+                "对称量化零点 z=0",
+                "对称量化需要两个缩放因子",
+                "非对称量化不需要缩放因子",
+                "两者精度完全相同"
+              ],
+              "answer": 0,
+              "explain": "对称以 0 为中心，只需 s；非对称多一个零点 z，更适合偏移分布。"
+            },
+            {
+              "q": "LLM 激活量化困难的主要原因是？",
+              "options": [
+                "激活全为负数",
+                "激活维度太小",
+                "激活中存在幅度极大的离群通道",
+                "激活不可导"
+              ],
+              "answer": 2,
+              "explain": "离群通道拉大量化范围，其余通道分辨率被压缩。"
+            },
+            {
+              "q": "SmoothQuant 的核心做法是？",
+              "options": [
+                "丢弃离群值",
+                "把激活的量化难度通过逐通道缩放迁移到权重",
+                "只量化 Embedding",
+                "用 QAT 重新训练"
+              ],
+              "answer": 1,
+              "explain": "X·diag(s)⁻¹ 与 diag(s)·W 等价变换，平衡二者的量化难度。"
+            },
+            {
+              "q": "GPTQ 量化一列权重后会？",
+              "options": [
+                "跳过下一列",
+                "重新训练全部参数",
+                "放大该列",
+                "用 Hessian 逆更新剩余列以补偿误差"
+              ],
+              "answer": 3,
+              "explain": "基于 OBS 思想逐列量化并补偿，误差不累积。"
+            },
+            {
+              "q": "AWQ 判断「显著权重」的依据是？",
+              "options": [
+                "权重绝对值大小",
+                "对应输入激活的幅度",
+                "梯度大小",
+                "随机选择"
+              ],
+              "answer": 1,
+              "explain": "激活幅度大的通道对输出影响大，AWQ 放大这些通道再量化。"
+            },
+            {
+              "q": "7B 模型 INT4 权重大约占多少显存？",
+              "options": [
+                "3.5 GB",
+                "7 GB",
+                "14 GB",
+                "1 GB"
+              ],
+              "answer": 0,
+              "explain": "7e9 × 0.5 B = 3.5 GB，另加少量缩放因子。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "GPTQ 和 AWQ 有什么区别？",
+              "a": "· GPTQ：基于二阶信息，逐列量化，用 H⁻¹ 更新剩余列补偿误差；需要较多计算但精度好\n· AWQ：观察到约 1% 显著通道（按激活幅度）最重要，对其放大后再量化，缩放因子网格搜索，无反向\n· AWQ 不依赖重建，对校准集过拟合更少，泛化稍好\n· 两者都是 W4A16 PTQ，常用 group size 128",
+              "level": "高频"
+            },
+            {
+              "q": "量化为什么能加速？什么场景加速不明显？",
+              "a": "· 显存减少：可放更大 batch 和更长上下文\n· decode 带宽瓶颈：读权重量减少，W4A16 加速明显\n· W8A8/FP8 用 INT8/FP8 Tensor Core，prefill 计算也加速\n· 不明显：大 batch 计算瓶颈下 W4A16 反量化开销抵消收益；缺少高效 kernel 的硬件",
+              "level": "高频"
+            },
+            {
+              "q": "PTQ 和 QAT 怎么选？",
+              "a": "· PTQ：无需训练，校准几百条样本，分钟到小时级，INT8 基本无损，INT4 小幅掉点\n· QAT：训练中插入伪量化节点，用直通估计器（STE）回传梯度，精度高但需要训练资源\n· 大模型一般用 PTQ；极低比特（2-3bit）或端侧小模型考虑 QAT",
+              "level": "基础"
+            }
+          ]
+        },
+        {
+          "id": "llm_serving",
+          "title": "投机解码与推理服务调度",
+          "summary": "推理服务三大提速手段的原理与收益",
+          "minutes": 12,
+          "level": "高级",
+          "tags": [
+            "面试高频",
+            "推理系统"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "投机解码"
+            },
+            {
+              "type": "text",
+              "text": "小草稿模型先连续猜 γ 个 token，大模型一次前向并行验证。验证用拒绝采样，输出分布与只用大模型**完全一致**，只是更快。"
+            },
+            {
+              "type": "diagram",
+              "title": "投机解码一轮",
+              "nodes": [
+                {
+                  "id": "draft",
+                  "label": "草稿模型 q\n生成 γ 个 token",
+                  "row": 0,
+                  "col": 0,
+                  "color": "blue"
+                },
+                {
+                  "id": "target",
+                  "label": "目标模型 p\n一次前向验证",
+                  "row": 0,
+                  "col": 1,
+                  "color": "accent"
+                },
+                {
+                  "id": "acc",
+                  "label": "逐个接受\n概率 min(1,p/q)",
+                  "row": 0,
+                  "col": 2,
+                  "color": "orange"
+                },
+                {
+                  "id": "rej",
+                  "label": "首个拒绝处按\nmax(0,p−q) 重采样",
+                  "row": 1,
+                  "col": 2,
+                  "color": "red"
+                },
+                {
+                  "id": "next",
+                  "label": "追加接受的 token\n进入下一轮",
+                  "row": 1,
+                  "col": 1,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "draft",
+                  "to": "target"
+                },
+                {
+                  "from": "target",
+                  "to": "acc"
+                },
+                {
+                  "from": "acc",
+                  "to": "rej",
+                  "label": "拒绝"
+                },
+                {
+                  "from": "acc",
+                  "to": "next",
+                  "label": "全部接受"
+                },
+                {
+                  "from": "rej",
+                  "to": "next"
+                },
+                {
+                  "from": "next",
+                  "to": "draft",
+                  "dashed": true
+                }
+              ],
+              "caption": "全部接受时还会额外得到目标模型的一个 token"
+            },
+            {
+              "type": "formula",
+              "text": "E[每轮生成 token 数] = (1 − α^(γ+1)) / (1 − α)",
+              "explain": [
+                "α：草稿 token 的期望接受率",
+                "γ：每轮草稿长度",
+                "例：α=0.8、γ=4 时约 3.4 个 token/次目标模型前向"
+              ]
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "Medusa：在目标模型上加多个预测头，免草稿模型",
+                "EAGLE：在特征层做自回归草稿，接受率更高",
+                "MTP：训练时多 token 预测（DeepSeek-V3），推理可直接作草稿",
+                "适合小 batch 低延迟；大 batch 时算力已饱和，收益下降"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "PagedAttention"
+            },
+            {
+              "type": "text",
+              "text": "传统做法按最大长度为每个请求预分配连续 KV 显存，内部碎片和预留浪费严重。vLLM 把 KV 切成固定大小的块（如 16 token），用块表把逻辑块映射到物理块，像操作系统的分页。"
+            },
+            {
+              "type": "bars",
+              "title": "KV Cache 显存有效利用率",
+              "items": [
+                {
+                  "label": "预分配系统",
+                  "value": 38
+                },
+                {
+                  "label": "vLLM 分页",
+                  "value": 96
+                }
+              ],
+              "unit": "%",
+              "caption": "vLLM 论文：已有系统仅 20%-38%，分页后浪费 <4%"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "按需分配块，只有最后一块可能未满",
+                "并行采样、beam search 共享前缀块，写时复制",
+                "Prefix caching：多请求复用相同 system prompt 的 KV",
+                "显存不足时可把块换出到 CPU 或丢弃后重算"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "Continuous Batching"
+            },
+            {
+              "type": "text",
+              "text": "静态批处理要等批内最长请求结束才能接新请求。迭代级调度每生成一步就检查：完成的请求立即移出，新请求立即加入，GPU 一直满载。"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "技术",
+                "解决的问题",
+                "主要收益"
+              ],
+              "rows": [
+                [
+                  "投机解码",
+                  "逐 token 串行",
+                  "延迟降 2-3 倍"
+                ],
+                [
+                  "PagedAttention",
+                  "KV 显存碎片",
+                  "batch 更大"
+                ],
+                [
+                  "连续批处理",
+                  "请求长短不一",
+                  "吞吐升数倍"
+                ],
+                [
+                  "分块 Prefill",
+                  "长 prompt 阻塞解码",
+                  "延迟更平稳"
+                ]
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "PD 分离：prefill 算力密集、decode 带宽密集，放同一批会互相干扰。把两阶段部署在不同实例，KV Cache 通过高速网络传输，分别优化 TTFT 和 TPOT。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "投机解码的输出分布与目标模型相比？",
+              "options": [
+                "近似相同",
+                "完全相同",
+                "更多样",
+                "更确定"
+              ],
+              "answer": 1,
+              "explain": "按 min(1,p/q) 接受、按 max(0,p−q) 归一化重采样，可证明与 p 一致。"
+            },
+            {
+              "q": "α=0.8、γ=4 时，每次目标模型前向期望生成约多少 token？",
+              "options": [
+                "1",
+                "2",
+                "3.4",
+                "5"
+              ],
+              "answer": 2,
+              "explain": "(1−0.8⁵)/(1−0.8) = (1−0.328)/0.2 ≈ 3.36。"
+            },
+            {
+              "q": "PagedAttention 主要解决什么问题？",
+              "options": [
+                "注意力计算精度",
+                "KV Cache 显存碎片与浪费",
+                "模型加载慢",
+                "tokenizer 速度"
+              ],
+              "answer": 1,
+              "explain": "分块按需分配 KV，几乎消除预留和碎片浪费。"
+            },
+            {
+              "q": "Continuous batching 的调度粒度是？",
+              "options": [
+                "每个请求",
+                "每个 epoch",
+                "每个 batch",
+                "每个解码迭代"
+              ],
+              "answer": 3,
+              "explain": "每步都可加入新请求、移除完成的请求，也叫 iteration-level scheduling。"
+            },
+            {
+              "q": "投机解码在什么场景下收益最小？",
+              "options": [
+                "大 batch 高并发",
+                "单用户低延迟",
+                "草稿模型接受率高",
+                "代码补全"
+              ],
+              "answer": 0,
+              "explain": "大 batch 时 GPU 算力已饱和，额外的验证计算不再「免费」。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "讲讲投机解码的原理，为什么不改变输出分布？",
+              "a": "· 草稿模型 q 自回归生成 γ 个 token，目标模型 p 一次前向得到这些位置的分布\n· 逐个以 min(1, p(x)/q(x)) 接受；首个被拒处从 norm(max(0, p−q)) 重采样，丢弃之后的草稿\n· 接受概率 + 重采样概率合起来恰好等于 p(x)，所以分布无偏\n· 加速比取决于接受率 α 和草稿成本；适合小 batch",
+              "level": "高频"
+            },
+            {
+              "q": "vLLM 为什么吞吐高？",
+              "a": "· PagedAttention：KV 分块管理，浪费 <4%，能放更大 batch\n· 连续批处理：迭代级调度，GPU 不空等\n· 前缀共享和 prefix caching，减少重复 prefill\n· 优化的 CUDA kernel、CUDA Graph 降低调度开销\n· 支持 chunked prefill、投机解码、量化、TP/PP",
+              "level": "高频"
+            },
+            {
+              "q": "推理服务关注哪些指标，如何权衡？",
+              "a": "· TTFT：首 token 延迟，主要由 prefill 和排队决定\n· TPOT/ITL：每个输出 token 的间隔，由 decode 决定\n· 吞吐：tokens/s 或 QPS\n· batch 越大吞吐越高，但 TPOT 变长；chunked prefill 平衡二者\n· 常在满足 SLO（如 P99 TTFT<2s）的前提下最大化吞吐",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "llm_decoding",
+          "title": "解码策略与采样",
+          "summary": "各种解码方法的做法、温度作用与适用场景",
+          "minutes": 8,
+          "level": "入门",
+          "tags": [
+            "面试高频",
+            "手写代码"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "从 logits 到 token"
+            },
+            {
+              "type": "diagram",
+              "title": "一次采样的处理链",
+              "nodes": [
+                {
+                  "id": "logits",
+                  "label": "logits z",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "pen",
+                  "label": "重复惩罚",
+                  "row": 0,
+                  "col": 1,
+                  "color": "orange"
+                },
+                {
+                  "id": "temp",
+                  "label": "除以温度 T",
+                  "row": 0,
+                  "col": 2,
+                  "color": "accent"
+                },
+                {
+                  "id": "topk",
+                  "label": "top-k 截断",
+                  "row": 1,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "topp",
+                  "label": "top-p 截断",
+                  "row": 1,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "samp",
+                  "label": "归一化后采样",
+                  "row": 1,
+                  "col": 0,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "logits",
+                  "to": "pen"
+                },
+                {
+                  "from": "pen",
+                  "to": "temp"
+                },
+                {
+                  "from": "temp",
+                  "to": "topk"
+                },
+                {
+                  "from": "topk",
+                  "to": "topp"
+                },
+                {
+                  "from": "topp",
+                  "to": "samp"
+                }
+              ],
+              "caption": "HuggingFace 默认顺序：惩罚 → 温度 → top-k → top-p"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "策略",
+                "做法",
+                "特点"
+              ],
+              "rows": [
+                [
+                  "Greedy",
+                  "每步取概率最大",
+                  "确定、易重复"
+                ],
+                [
+                  "Beam Search",
+                  "保留 k 条最优路径",
+                  "适合翻译摘要"
+                ],
+                [
+                  "Top-k",
+                  "只在前 k 个中采样",
+                  "k 固定不灵活"
+                ],
+                [
+                  "Top-p",
+                  "累计概率达 p 的最小集",
+                  "候选数自适应"
+                ],
+                [
+                  "Temperature",
+                  "logits 除以 T",
+                  "调节分布尖锐度"
+                ]
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "pᵢ = exp(zᵢ / T) / Σⱼ exp(zⱼ / T)",
+              "explain": [
+                "zᵢ：第 i 个 token 的 logit",
+                "T < 1：分布更尖，接近 greedy；T → 0 等价 argmax",
+                "T > 1：分布更平，更随机；T → ∞ 趋于均匀分布"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "V_p = 最小集合，使 Σ_{x∈V_p} P(x) ≥ p",
+              "explain": [
+                "按概率从大到小累加，直到超过阈值 p",
+                "在 V_p 内重新归一化后采样"
+              ]
+            },
+            {
+              "type": "bars",
+              "title": "示例：下一个词的概率分布",
+              "items": [
+                {
+                  "label": "猫",
+                  "value": 0.45
+                },
+                {
+                  "label": "狗",
+                  "value": 0.25
+                },
+                {
+                  "label": "鸟",
+                  "value": 0.15
+                },
+                {
+                  "label": "鱼",
+                  "value": 0.08
+                },
+                {
+                  "label": "车",
+                  "value": 0.04
+                },
+                {
+                  "label": "云",
+                  "value": 0.03
+                }
+              ],
+              "caption": "top-p=0.9 时保留前 4 个（累计 0.93）；top-k=2 时只保留猫、狗"
+            },
+            {
+              "type": "steps",
+              "items": [
+                "初始只有 <bos>，保留 beam 数 k 条候选",
+                "每条候选扩展所有词，得到 k×V 个新序列",
+                "按累计对数概率（常除以长度^α 归一化）取前 k 个",
+                "遇到 <eos> 的序列移入完成集合，直到满足停止条件"
+              ]
+            },
+            {
+              "type": "code",
+              "lang": "python",
+              "text": "def top_p_sample(logits, p=0.9, T=1.0):\n    probs = torch.softmax(logits / T, dim=-1)\n    sorted_p, idx = torch.sort(probs, descending=True)\n    cum = torch.cumsum(sorted_p, dim=-1)\n    mask = cum - sorted_p > p      # 去掉累计已超 p 之后的 token\n    sorted_p[mask] = 0\n    sorted_p /= sorted_p.sum()\n    choice = torch.multinomial(sorted_p, 1)\n    return idx[choice]\n"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "重复惩罚：已出现 token 的正 logit 除以 θ（负 logit 乘以 θ），θ 常取 1.1-1.3",
+                "presence / frequency penalty：按是否出现、出现次数减 logit",
+                "min-p：只保留概率 ≥ min_p × 最大概率的 token",
+                "长度惩罚：beam search 中避免偏好短句"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "Beam search 在开放式生成里常产生重复、乏味的文本（最大似然不等于最好的文本），对话场景一般用 top-p + 温度采样。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "温度 T → 0 时，采样等价于？",
+              "options": [
+                "均匀采样",
+                "Greedy",
+                "Beam search",
+                "Top-p=1"
+              ],
+              "answer": 1,
+              "explain": "T 越小分布越尖，极限下只剩概率最大的 token。"
+            },
+            {
+              "q": "分布为 0.45/0.25/0.15/0.08/…，top-p=0.8 时保留几个候选？",
+              "options": [
+                "2",
+                "4",
+                "1",
+                "3"
+              ],
+              "answer": 3,
+              "explain": "0.45+0.25=0.70 不够，加上 0.15 达到 0.85 ≥ 0.8，保留 3 个。"
+            },
+            {
+              "q": "Top-p 相比 Top-k 的优势是？",
+              "options": [
+                "候选数随分布形状自适应",
+                "计算更快",
+                "结果确定",
+                "不需要排序"
+              ],
+              "answer": 0,
+              "explain": "分布尖时候选少、平时候选多，k 固定则做不到。"
+            },
+            {
+              "q": "哪个场景最适合 beam search？",
+              "options": [
+                "开放式闲聊",
+                "写诗",
+                "机器翻译",
+                "头脑风暴"
+              ],
+              "answer": 2,
+              "explain": "翻译、摘要等输出空间较确定的任务，beam search 能找到更高似然的结果。"
+            },
+            {
+              "q": "关于重复惩罚的实现，正确的是？",
+              "options": [
+                "已出现 token 的 logit 一律加 θ",
+                "正 logit 除以 θ、负 logit 乘以 θ",
+                "直接删除已出现 token",
+                "对概率开平方"
+              ],
+              "answer": 1,
+              "explain": "这样无论 logit 正负，已出现 token 的概率都会下降。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "常见解码策略有哪些，各自适用什么场景？",
+              "a": "· Greedy：确定性，适合短答案、分类式输出，但易重复\n· Beam Search：保留 k 条路径，适合翻译、摘要；开放生成乏味\n· Top-k：截断尾部低概率词，k 固定\n· Top-p：按累计概率截断，自适应，聊天常用 p=0.9\n· Temperature：控制随机性，代码/数学用低温，创作用高温\n· 组合：重复惩罚 + 温度 + top-p",
+              "level": "高频"
+            },
+            {
+              "q": "手写 top-p 采样。",
+              "a": "· softmax(logits/T) 得概率\n· 降序排序并求累计和 cum\n· 掩码 cum − p_sorted > p 的位置（保证至少留一个）\n· 置零后重新归一化\n· multinomial 采样，再用排序索引映射回原 token id\n· 注意 batch 维度和数值稳定（可在 logits 上置 −inf）",
+              "level": "高频"
+            },
+            {
+              "q": "为什么同样温度下，模型有时还是输出重复内容？",
+              "a": "· 自回归模型存在自我强化：一旦重复，后续重复的概率会继续升高\n· 训练数据中有重复模式，或 SFT 数据格式单一\n· 解决：重复惩罚、n-gram 禁止重复、提高温度或 top-p\n· 训练侧：unlikelihood 训练、RL 惩罚重复",
+              "level": "进阶"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "llm_c5",
+      "title": "应用",
+      "lessons": [
+        {
+          "id": "llm_rag_agent",
+          "title": "RAG 与 Agent：ReAct、工具调用",
+          "summary": "检索增强流程、优化手段与 Agent 推理-行动循环",
+          "minutes": 12,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "应用"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "RAG 检索增强生成"
+            },
+            {
+              "type": "diagram",
+              "title": "RAG 流程",
+              "nodes": [
+                {
+                  "id": "doc",
+                  "label": "文档库",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "chunk",
+                  "label": "切块\n+ 元数据",
+                  "row": 0,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "emb",
+                  "label": "Embedding\n编码",
+                  "row": 0,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "vdb",
+                  "label": "向量库\n+ BM25 索引",
+                  "row": 0,
+                  "col": 3,
+                  "color": "purple"
+                },
+                {
+                  "id": "query",
+                  "label": "用户问题",
+                  "row": 1,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "rewrite",
+                  "label": "Query 改写",
+                  "row": 1,
+                  "col": 1,
+                  "color": "orange"
+                },
+                {
+                  "id": "recall",
+                  "label": "混合召回\nTop-50",
+                  "row": 1,
+                  "col": 2,
+                  "color": "accent"
+                },
+                {
+                  "id": "rerank",
+                  "label": "Rerank\nTop-5",
+                  "row": 1,
+                  "col": 3,
+                  "color": "accent"
+                },
+                {
+                  "id": "prompt",
+                  "label": "拼接上下文→LLM\n生成带引用的回答",
+                  "row": 2,
+                  "col": 0,
+                  "color": "green",
+                  "span": 4
+                }
+              ],
+              "edges": [
+                {
+                  "from": "doc",
+                  "to": "chunk"
+                },
+                {
+                  "from": "chunk",
+                  "to": "emb"
+                },
+                {
+                  "from": "emb",
+                  "to": "vdb"
+                },
+                {
+                  "from": "query",
+                  "to": "rewrite"
+                },
+                {
+                  "from": "rewrite",
+                  "to": "recall"
+                },
+                {
+                  "from": "vdb",
+                  "to": "recall",
+                  "dashed": true
+                },
+                {
+                  "from": "recall",
+                  "to": "rerank"
+                },
+                {
+                  "from": "rerank",
+                  "to": "prompt"
+                }
+              ],
+              "caption": "上行离线建索引，下行在线检索生成"
+            },
+            {
+              "type": "formula",
+              "text": "cos(q, d) = q·d / (‖q‖·‖d‖)",
+              "explain": [
+                "q、d：问题和文档块的向量",
+                "向量归一化后，余弦相似度等于内积，可用 ANN（HNSW、IVF）加速"
+              ]
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "切块：按语义/段落切，块长 256-1024 token，相邻块有重叠",
+                "混合检索：BM25 抓关键词，向量抓语义，用 RRF 融合排序",
+                "Rerank：cross-encoder 联合编码问题和文档，比双塔更准但更慢",
+                "Query 改写：多查询、HyDE（先生成假想答案再检索）、问题分解",
+                "生成：要求基于上下文回答并给出引用，无依据时拒答"
+              ]
+            },
+            {
+              "type": "table",
+              "headers": [
+                "对比",
+                "RAG",
+                "微调"
+              ],
+              "rows": [
+                [
+                  "知识更新",
+                  "改库即可",
+                  "需重新训练"
+                ],
+                [
+                  "可追溯",
+                  "可给出处",
+                  "难追溯"
+                ],
+                [
+                  "学风格格式",
+                  "弱",
+                  "强"
+                ],
+                [
+                  "推理开销",
+                  "多检索与长上下文",
+                  "无额外开销"
+                ]
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "Agent 与 ReAct"
+            },
+            {
+              "type": "text",
+              "text": "**ReAct** 让模型交替输出 Thought（推理）和 Action（调用工具），环境返回 Observation，再继续推理，直到给出最终答案。推理决定做什么，观察修正推理。"
+            },
+            {
+              "type": "diagram",
+              "title": "ReAct 循环",
+              "nodes": [
+                {
+                  "id": "task",
+                  "label": "用户任务",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "thought",
+                  "label": "Thought\n分析下一步",
+                  "row": 0,
+                  "col": 1,
+                  "color": "accent"
+                },
+                {
+                  "id": "action",
+                  "label": "Action\n调用工具+参数",
+                  "row": 0,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "obs",
+                  "label": "Observation\n工具返回结果",
+                  "row": 1,
+                  "col": 2,
+                  "color": "orange"
+                },
+                {
+                  "id": "judge",
+                  "label": "完成了吗？",
+                  "row": 1,
+                  "col": 1,
+                  "color": "purple"
+                },
+                {
+                  "id": "final",
+                  "label": "Final Answer",
+                  "row": 1,
+                  "col": 0,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "task",
+                  "to": "thought"
+                },
+                {
+                  "from": "thought",
+                  "to": "action"
+                },
+                {
+                  "from": "action",
+                  "to": "obs"
+                },
+                {
+                  "from": "obs",
+                  "to": "judge"
+                },
+                {
+                  "from": "judge",
+                  "to": "thought",
+                  "label": "否",
+                  "dashed": true
+                },
+                {
+                  "from": "judge",
+                  "to": "final",
+                  "label": "是"
+                }
+              ]
+            },
+            {
+              "type": "code",
+              "lang": "python",
+              "text": "messages = [system, user]\nfor step in range(max_steps):\n    out = llm(messages, tools=tool_schemas)\n    if not out.tool_calls:          # 没有工具调用即最终回答\n        return out.content\n    messages.append(out)\n    for call in out.tool_calls:\n        result = TOOLS[call.name](**json.loads(call.arguments))\n        messages.append({\"role\": \"tool\", \"tool_call_id\": call.id,\n                         \"content\": str(result)})\n"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "工具用 JSON Schema 描述名称、用途和参数，放进系统提示",
+                "模型训练过特定的工具调用格式，输出结构化调用而非自由文本",
+                "记忆：短期靠上下文，长期靠向量库或摘要",
+                "规划：任务分解、反思（Reflexion）、多 Agent 分工；MCP 统一工具接入协议"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "提示注入：检索到的网页或工具返回的内容可能藏有恶意指令。要把外部内容当数据而非指令，对高风险工具（发邮件、付款、删文件）加人工确认。"
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "RAG 效果差先分段定位：检索阶段看召回率（正确文档在不在 Top-k），生成阶段看给了正确文档后能否答对。前者调切块、检索和 rerank，后者调 prompt 或模型。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "RAG 中 rerank 通常使用哪种模型？",
+              "options": [
+                "双塔 bi-encoder",
+                "cross-encoder 联合编码",
+                "BM25",
+                "tokenizer"
+              ],
+              "answer": 1,
+              "explain": "cross-encoder 让问题与文档逐 token 交互，更准，但只能用于少量候选。"
+            },
+            {
+              "q": "HyDE 的做法是？",
+              "options": [
+                "对文档做摘要",
+                "增加向量维度",
+                "先让 LLM 生成假想答案，用它去检索",
+                "只用关键词检索"
+              ],
+              "answer": 2,
+              "explain": "假想答案与真实文档在向量空间更接近，能提升召回。"
+            },
+            {
+              "q": "ReAct 中 Observation 来自？",
+              "options": [
+                "工具或环境的返回结果",
+                "模型自己的推理",
+                "用户的反馈",
+                "奖励模型"
+              ],
+              "answer": 0,
+              "explain": "Action 调用工具后，环境把结果作为 Observation 回填到上下文。"
+            },
+            {
+              "q": "下列需求更适合用 RAG 而不是微调的是？",
+              "options": [
+                "让模型说话更像客服",
+                "教模型新的输出格式",
+                "提高模型数学能力",
+                "回答每天更新的公司文档"
+              ],
+              "answer": 3,
+              "explain": "知识频繁更新、需要出处时 RAG 更合适；风格与格式适合微调。"
+            },
+            {
+              "q": "向量做 L2 归一化后，余弦相似度等于？",
+              "options": [
+                "欧氏距离",
+                "内积",
+                "曼哈顿距离",
+                "KL 散度"
+              ],
+              "answer": 1,
+              "explain": "‖q‖=‖d‖=1 时 cos = q·d，且与欧氏距离排序一致。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "RAG 效果不好，怎么排查和优化？",
+              "a": "· 分段评估：检索召回率/MRR vs 给定正确文档后的回答正确率\n· 检索侧：调切块大小与重叠、加元数据、混合检索 BM25+向量、换/微调 embedding、加 rerank、query 改写\n· 生成侧：prompt 约束只依据上下文并引用、控制上下文长度与顺序、换更强模型或做 RAG 场景 SFT\n· 数据侧：清洗文档、表格和图片解析\n· 评测：RAGAS 的 faithfulness、context recall",
+              "level": "高频"
+            },
+            {
+              "q": "什么是 ReAct？和 CoT 有什么区别？",
+              "a": "· CoT：只在模型内部推理，无法获取外部信息，容易幻觉\n· ReAct：Thought → Action → Observation 循环，推理与行动交替\n· 外部观察可以纠正推理，适合需要检索、计算、操作环境的任务\n· 缺点：步数多、延迟高、易陷入循环；需设最大步数和失败处理",
+              "level": "高频"
+            },
+            {
+              "q": "模型的工具调用（Function Calling）是怎么实现的？",
+              "a": "· 训练：SFT 数据中包含工具描述、结构化调用和工具返回的多轮样本，使用专门的特殊 token/格式\n· 推理：工具 JSON Schema 放进 prompt；模型输出调用名和参数；框架解析并执行，把结果以 tool 角色追加，再继续生成\n· 可用约束解码保证 JSON 合法\n· 难点：选对工具、参数正确、多工具并行与多步规划",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "llm_mllm",
+          "title": "多模态大模型：LLaVA、Q-Former",
+          "summary": "视觉编码器如何接入 LLM 及训练流程",
+          "minutes": 11,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "多模态"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "三件套架构"
+            },
+            {
+              "type": "diagram",
+              "title": "典型多模态大模型",
+              "nodes": [
+                {
+                  "id": "img",
+                  "label": "图像",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "vit",
+                  "label": "视觉编码器\nCLIP / SigLIP",
+                  "row": 1,
+                  "col": 0,
+                  "color": "blue"
+                },
+                {
+                  "id": "proj",
+                  "label": "连接器\nMLP / Q-Former",
+                  "row": 2,
+                  "col": 0,
+                  "color": "orange"
+                },
+                {
+                  "id": "vtok",
+                  "label": "视觉 token",
+                  "row": 3,
+                  "col": 0,
+                  "color": "purple"
+                },
+                {
+                  "id": "text",
+                  "label": "文本指令",
+                  "row": 0,
+                  "col": 2,
+                  "color": "gray"
+                },
+                {
+                  "id": "ttok",
+                  "label": "文本 token",
+                  "row": 3,
+                  "col": 2,
+                  "color": "purple"
+                },
+                {
+                  "id": "llm",
+                  "label": "LLM（Decoder）",
+                  "row": 4,
+                  "col": 0,
+                  "color": "accent",
+                  "span": 4
+                },
+                {
+                  "id": "out",
+                  "label": "文本回答",
+                  "row": 5,
+                  "col": 1,
+                  "color": "green",
+                  "span": 2
+                }
+              ],
+              "edges": [
+                {
+                  "from": "img",
+                  "to": "vit"
+                },
+                {
+                  "from": "vit",
+                  "to": "proj",
+                  "label": "patch 特征"
+                },
+                {
+                  "from": "proj",
+                  "to": "vtok"
+                },
+                {
+                  "from": "text",
+                  "to": "ttok",
+                  "label": "分词"
+                },
+                {
+                  "from": "vtok",
+                  "to": "llm"
+                },
+                {
+                  "from": "ttok",
+                  "to": "llm"
+                },
+                {
+                  "from": "llm",
+                  "to": "out"
+                }
+              ],
+              "caption": "视觉 token 与文本 token 拼接后一起送入 LLM"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "连接器",
+                "代表模型",
+                "特点"
+              ],
+              "rows": [
+                [
+                  "线性/MLP",
+                  "LLaVA",
+                  "简单，保留全部 patch"
+                ],
+                [
+                  "Q-Former",
+                  "BLIP-2",
+                  "固定 32 个 query"
+                ],
+                [
+                  "Perceiver",
+                  "Flamingo",
+                  "压缩成固定数量"
+                ],
+                [
+                  "Cross-Attn",
+                  "Flamingo",
+                  "LLM 层间插入交叉注意力"
+                ]
+              ]
+            },
+            {
+              "type": "text",
+              "text": "**Q-Former**：一组可学习 query（BLIP-2 用 32 个）通过交叉注意力从冻结的图像特征中提取信息，输出固定数量的 token，与图像分辨率无关。BLIP-2 预训练它时用对比、匹配和生成三个目标。"
+            },
+            {
+              "type": "formula",
+              "text": "视觉 token 数 = (H / P) × (W / P)",
+              "explain": [
+                "H、W：输入分辨率；P：patch 大小",
+                "例：CLIP ViT-L/14 输入 336²，(336/14)² = 24² = 576",
+                "Qwen2-VL 再把相邻 2×2 合并，token 数降为 1/4"
+              ]
+            },
+            {
+              "type": "bars",
+              "title": "每张图的视觉 token 数",
+              "items": [
+                {
+                  "label": "BLIP-2",
+                  "value": 32
+                },
+                {
+                  "label": "LLaVA-1.5",
+                  "value": 576
+                },
+                {
+                  "label": "Qwen2-VL 896²",
+                  "value": 1024
+                },
+                {
+                  "label": "LLaVA-NeXT 最多",
+                  "value": 2880
+                }
+              ],
+              "unit": "个",
+              "caption": "token 越多细节越好，但上下文和计算开销越大"
+            },
+            {
+              "type": "heading",
+              "text": "LLaVA 两阶段训练"
+            },
+            {
+              "type": "steps",
+              "items": [
+                "阶段 1 特征对齐：冻结视觉编码器和 LLM，只训投影层，用约 558k 图文对",
+                "阶段 2 视觉指令微调：解冻 LLM（视觉编码器仍冻结），用约 665k 多模态指令数据",
+                "后续常加：解冻视觉编码器、高分辨率数据、多模态偏好对齐"
+              ]
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "高分辨率：AnyRes 把大图切成多个子图分别编码，加一张缩略图",
+                "动态分辨率：原生分辨率输入 + 2D RoPE（Qwen2-VL 的 M-RoPE）",
+                "token 压缩：pixel shuffle、池化、Q-Former，用于视频和多图",
+                "视觉编码器：CLIP 偏语义，SigLIP 用 sigmoid 损失，DINO 偏空间细节"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "Q-Former vs MLP：Q-Former 输出 token 少、推理省，但压缩会丢细节，且训练复杂；MLP 保留所有 patch，信息完整，配合大规模数据后效果更好，所以 LLaVA 后多数模型用 MLP。"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "多模态幻觉：模型常描述图中不存在的物体，主要因为语言先验太强、视觉对齐不足。评测用 POPE、CHAIR，缓解靠高质量细粒度数据和偏好对齐。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "LLaVA 第一阶段训练哪些参数？",
+              "options": [
+                "全部参数",
+                "只训视觉编码器",
+                "只训投影层",
+                "只训 LLM"
+              ],
+              "answer": 2,
+              "explain": "视觉编码器和 LLM 都冻结，只学把视觉特征映射到 LLM 词嵌入空间。"
+            },
+            {
+              "q": "ViT-L/14 输入 336×336 时，视觉 token 数为？",
+              "options": [
+                "576",
+                "256",
+                "196",
+                "1024"
+              ],
+              "answer": 0,
+              "explain": "(336/14)² = 24² = 576。"
+            },
+            {
+              "q": "Q-Former 输出的视觉 token 数量取决于？",
+              "options": [
+                "图像分辨率",
+                "LLM 层数",
+                "patch 大小",
+                "可学习 query 的数量"
+              ],
+              "answer": 3,
+              "explain": "输出 token 数等于 query 数（BLIP-2 为 32），与输入分辨率无关。"
+            },
+            {
+              "q": "AnyRes 的主要目的是？",
+              "options": [
+                "压缩视觉 token",
+                "支持高分辨率输入，看清细节",
+                "加速训练",
+                "替代 LLM"
+              ],
+              "answer": 1,
+              "explain": "把大图切成多块按编码器原生分辨率处理，保留细节。"
+            },
+            {
+              "q": "多模态幻觉最常见的表现是？",
+              "options": [
+                "输出乱码",
+                "拒绝回答",
+                "描述图中不存在的物体",
+                "图像无法加载"
+              ],
+              "answer": 2,
+              "explain": "物体幻觉是 MLLM 最主要的幻觉类型，POPE 专门评测它。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "多模态大模型怎么把视觉接入 LLM？",
+              "a": "· 视觉编码器：CLIP/SigLIP ViT 提取 patch 特征\n· 连接器：MLP 投影（LLaVA）、Q-Former（BLIP-2）、Perceiver Resampler、或在 LLM 层间插入 cross-attention（Flamingo）\n· 把视觉 token 拼接到文本 token 序列中，送入 LLM 自回归生成\n· 训练：先对齐（只训连接器），再指令微调（解冻 LLM）",
+              "level": "高频"
+            },
+            {
+              "q": "Q-Former 的结构和作用？",
+              "a": "· 一个轻量 Transformer，输入 32 个可学习 query\n· query 之间自注意力，与冻结图像特征做交叉注意力\n· 输出固定 32 个 token，起到信息瓶颈和压缩作用\n· 预训练：图文对比 ITC、图文匹配 ITM、图像引导文本生成 ITG\n· 优点 token 少；缺点丢细节、训练复杂",
+              "level": "高频"
+            },
+            {
+              "q": "如何提升多模态模型对高分辨率图像的理解？",
+              "a": "· AnyRes/切图：子图分别编码 + 全局缩略图\n· 原生动态分辨率：ViT 支持可变 patch 数，2D RoPE 编码位置\n· token 压缩：2×2 合并、pixel shuffle，控制 token 数\n· 数据：OCR、文档、图表类细粒度数据\n· 训练中解冻视觉编码器",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "llm_eval",
+          "title": "评测与幻觉",
+          "summary": "主流 benchmark、评测陷阱与幻觉的成因和缓解",
+          "minutes": 10,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "评测"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "评测体系"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "评测",
+                "测什么",
+                "方式"
+              ],
+              "rows": [
+                [
+                  "MMLU",
+                  "多学科知识",
+                  "四选一准确率"
+                ],
+                [
+                  "GSM8K / MATH",
+                  "数学推理",
+                  "答案精确匹配"
+                ],
+                [
+                  "HumanEval",
+                  "代码生成",
+                  "单测 pass@k"
+                ],
+                [
+                  "MT-Bench",
+                  "多轮对话",
+                  "GPT-4 打分"
+                ],
+                [
+                  "Chatbot Arena",
+                  "综合偏好",
+                  "人类盲评 Elo"
+                ],
+                [
+                  "RULER / NIAH",
+                  "长上下文",
+                  "检索与追踪"
+                ]
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "pass@k = E[ 1 − C(n−c, k) / C(n, k) ]",
+              "explain": [
+                "n：每题采样数；c：其中通过单测的个数",
+                "C(·,·)：组合数；整体表示 k 次中至少一次通过的概率",
+                "用 n > k 次采样做无偏估计，方差比直接采 k 次小"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "PPL = exp( −(1/N) Σᵢ log p(xᵢ | x₍<ᵢ₎) )",
+              "explain": [
+                "N：token 数；PPL 越低语言建模越好",
+                "依赖 tokenizer，不同词表的模型不能直接比"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "评测流程",
+              "nodes": [
+                {
+                  "id": "cap",
+                  "label": "确定能力维度",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "set",
+                  "label": "选/建评测集\n去污染",
+                  "row": 0,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "run",
+                  "label": "统一 prompt\n与解码参数",
+                  "row": 0,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "auto",
+                  "label": "自动指标\n准确率 / pass@k",
+                  "row": 1,
+                  "col": 2,
+                  "color": "accent"
+                },
+                {
+                  "id": "judge",
+                  "label": "LLM 评审\n+ 人工抽检",
+                  "row": 1,
+                  "col": 1,
+                  "color": "orange"
+                },
+                {
+                  "id": "rep",
+                  "label": "汇总与\n错误分析",
+                  "row": 1,
+                  "col": 0,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "cap",
+                  "to": "set"
+                },
+                {
+                  "from": "set",
+                  "to": "run"
+                },
+                {
+                  "from": "run",
+                  "to": "auto"
+                },
+                {
+                  "from": "auto",
+                  "to": "judge"
+                },
+                {
+                  "from": "judge",
+                  "to": "rep"
+                }
+              ]
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "数据污染：评测题出现在预训练语料中，分数虚高；用 n-gram 重合检测或换新题",
+                "prompt 敏感：few-shot 数量、模板、选项顺序都会让分数波动数个点",
+                "LLM-as-judge 偏差：偏好靠前位置、更长回答和自家模型的风格",
+                "缓解 judge 偏差：交换位置各评一次、长度控制（如 AlpacaEval LC）"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "幻觉"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "类型",
+                "定义",
+                "例子"
+              ],
+              "rows": [
+                [
+                  "事实性幻觉",
+                  "与世界知识不符",
+                  "编造论文与作者"
+                ],
+                [
+                  "忠实性幻觉",
+                  "与给定上下文不符",
+                  "摘要里加了原文没有的数"
+                ]
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "幻觉的成因与缓解",
+              "nodes": [
+                {
+                  "id": "c1",
+                  "label": "数据错误或过时",
+                  "row": 0,
+                  "col": 0,
+                  "color": "red"
+                },
+                {
+                  "id": "c2",
+                  "label": "似然目标奖励\n流畅而非正确",
+                  "row": 1,
+                  "col": 0,
+                  "color": "red"
+                },
+                {
+                  "id": "c3",
+                  "label": "SFT 教了未知知识",
+                  "row": 2,
+                  "col": 0,
+                  "color": "red"
+                },
+                {
+                  "id": "c4",
+                  "label": "采样随机性",
+                  "row": 3,
+                  "col": 0,
+                  "color": "red"
+                },
+                {
+                  "id": "hal",
+                  "label": "幻觉",
+                  "row": 1,
+                  "col": 1,
+                  "color": "orange"
+                },
+                {
+                  "id": "m1",
+                  "label": "RAG 引用外部知识",
+                  "row": 0,
+                  "col": 2,
+                  "color": "green",
+                  "span": 2
+                },
+                {
+                  "id": "m2",
+                  "label": "拒答训练 / RL 惩罚",
+                  "row": 1,
+                  "col": 2,
+                  "color": "green",
+                  "span": 2
+                },
+                {
+                  "id": "m3",
+                  "label": "自洽性校验",
+                  "row": 2,
+                  "col": 2,
+                  "color": "green",
+                  "span": 2
+                },
+                {
+                  "id": "m4",
+                  "label": "低温 / 约束解码",
+                  "row": 3,
+                  "col": 2,
+                  "color": "green",
+                  "span": 2
+                }
+              ],
+              "edges": [
+                {
+                  "from": "c1",
+                  "to": "hal"
+                },
+                {
+                  "from": "c2",
+                  "to": "hal"
+                },
+                {
+                  "from": "c3",
+                  "to": "hal"
+                },
+                {
+                  "from": "c4",
+                  "to": "hal"
+                },
+                {
+                  "from": "hal",
+                  "to": "m1"
+                },
+                {
+                  "from": "hal",
+                  "to": "m2"
+                },
+                {
+                  "from": "hal",
+                  "to": "m3"
+                },
+                {
+                  "from": "hal",
+                  "to": "m4"
+                }
+              ]
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "SelfCheckGPT：多次采样，不一致的陈述更可能是幻觉",
+                "FActScore：把回答拆成原子事实，逐条检索核验",
+                "不确定性：token 熵、语义熵高时提示不确定",
+                "TruthfulQA、HaluEval 等专门评测幻觉"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "降低幻觉要分场景：知识类问题用 RAG 并要求引用；训练时只用模型已掌握的知识做 SFT，并训练「不知道」；后训练对事实错误给负奖励；推理时低温度并做自洽校验。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "HumanEval 常用的指标是？",
+              "options": [
+                "BLEU",
+                "pass@k",
+                "PPL",
+                "ROUGE"
+              ],
+              "answer": 1,
+              "explain": "生成代码通过单元测试才算正确，pass@k 衡量 k 次采样中至少一次通过的概率。"
+            },
+            {
+              "q": "n=10、c=0 时 pass@1 的估计值是？",
+              "options": [
+                "1",
+                "0.1",
+                "0.5",
+                "0"
+              ],
+              "answer": 3,
+              "explain": "没有任何样本通过，1 − C(10,1)/C(10,1) = 0。"
+            },
+            {
+              "q": "为什么不同 tokenizer 的模型不能直接比较困惑度？",
+              "options": [
+                "PPL 是按 token 平均的，切分粒度不同",
+                "PPL 只适用于英文",
+                "PPL 需要标签",
+                "PPL 与模型无关"
+              ],
+              "answer": 0,
+              "explain": "同一文本 token 数不同，平均对数似然不可比，可改用 bits-per-byte。"
+            },
+            {
+              "q": "LLM-as-judge 的常见偏差不包括？",
+              "options": [
+                "位置偏差",
+                "长度偏差",
+                "自我偏好",
+                "总是给出满分"
+              ],
+              "answer": 3,
+              "explain": "前三者都有文献记录；判分模型并不会恒给满分。"
+            },
+            {
+              "q": "摘要中出现原文没有的数字，属于？",
+              "options": [
+                "事实性幻觉",
+                "忠实性幻觉",
+                "数据污染",
+                "过拟合"
+              ],
+              "answer": 1,
+              "explain": "与给定上下文不一致的称为忠实性（faithfulness）幻觉。"
+            },
+            {
+              "q": "SelfCheckGPT 检测幻觉的依据是？",
+              "options": [
+                "多次采样回答之间是否一致",
+                "外部知识库匹配",
+                "人工标注",
+                "模型参数量"
+              ],
+              "answer": 0,
+              "explain": "模型真正知道的事实在多次采样中稳定，编造的内容往往前后不一。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "大模型为什么会产生幻觉？怎么缓解？",
+              "a": "成因：\n· 预训练数据有错误、过时\n· 最大似然目标鼓励生成流畅而非正确的文本\n· SFT 让模型回答它不知道的知识，学会编造\n· 解码随机性；对齐阶段迎合用户\n缓解：\n· RAG 并要求引用\n· 拒答训练、事实性奖励\n· 自洽性校验、外部核验\n· 低温度解码",
+              "level": "高频"
+            },
+            {
+              "q": "如何评估一个对话大模型？",
+              "a": "· 能力维度：知识（MMLU）、推理（GSM8K/MATH）、代码（HumanEval/LiveCodeBench）、长文本、安全\n· 主观：MT-Bench、AlpacaEval 用强模型打分，Arena 人类盲评\n· 业务：构建自有评测集，覆盖真实场景与难例\n· 注意：去污染、固定 prompt 与解码参数、judge 偏差控制、人工抽检\n· 线上：A/B 测试、用户反馈",
+              "level": "高频"
+            },
+            {
+              "q": "怎么判断 benchmark 是否被污染？",
+              "a": "· n-gram 重合：评测题与训练数据的 13-gram 重合率\n· 记忆探测：给题干前半部分，看模型能否逐字补全\n· 改写对比：对题目改写或换数字，分数大幅下降说明记忆\n· 用新发布、时间晚于训练截止日期的题（如 LiveCodeBench）",
+              "level": "进阶"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,139 @@
+package com.zhouhaoran.d2up;
+
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/** 单课学习页：图文内容 + 完成标记 + 测验 / 面试入口。 */
+public final class LessonActivity extends BaseActivity {
+    static final String EXTRA_LESSON = "lesson";
+    private Content.Lesson lesson;
+    private int accent;
+    private TextView doneButton;
+    private TextView quizEntry;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        lesson = content.lessonById.get(getIntent().getStringExtra(EXTRA_LESSON));
+        if (lesson == null) {
+            finish();
+            return;
+        }
+        accent = Ui.color(lesson.track.color, 0xFF4F7CFF);
+        store.setLastLesson(lesson.track.id, lesson.id);
+        LinearLayout body = scrollScreen(lesson.track.title, lesson.chapter.title);
+
+        LinearLayout tags = Ui.horizontal(this);
+        tags.addView(Ui.chip(this, "第 " + (lesson.index + 1) + " 课", 0xFFFFFFFF, accent));
+        for (String tag : lesson.tags) {
+            TextView chip = Ui.chip(this, tag, Ui.dark(accent, 0.2f), Ui.light(accent, 0.88f));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            p.leftMargin = dp(6);
+            tags.addView(chip, p);
+        }
+        body.addView(tags, Ui.matchWrap(this, 8));
+        body.addView(Ui.text(this, lesson.title, 24, Ui.TEXT, true), Ui.matchWrap(this, 10));
+        body.addView(Ui.text(this, lesson.level + " · 约 " + lesson.minutes + " 分钟 · " + lesson.quiz.size()
+                + " 道练习 · " + lesson.interview.size() + " 道面试题", 12, Ui.HINT, false), Ui.matchWrap(this, 4));
+        TextView summary = Ui.text(this, lesson.summary, 14, Ui.dark(accent, 0.3f), false);
+        summary.setBackground(Ui.round(this, Ui.light(accent, 0.9f), 12));
+        summary.setPadding(dp(14), dp(10), dp(14), dp(10));
+        body.addView(summary, Ui.matchWrap(this, 12));
+
+        new BlockRenderer(this, accent).renderAll(body, lesson.blocks);
+
+        doneButton = Ui.button(this, "", accent, 0xFFFFFFFF);
+        doneButton.setOnClickListener(v -> {
+            if (!store.isDone(lesson.id)) {
+                store.markDone(lesson.id);
+                Toast.makeText(this, store.checkedInToday() ? "已完成本课" : "已完成本课，可以去打卡了",
+                        Toast.LENGTH_SHORT).show();
+                refresh();
+            }
+        });
+        body.addView(doneButton, Ui.matchWrap(this, 28));
+
+        LinearLayout entries = Ui.horizontal(this);
+        quizEntry = entry("课后测验", lesson.quiz.size() + " 道选择题", accent,
+                () -> startActivity(QuizActivity.lesson(this, lesson.id)));
+        entries.addView(quizEntry, Ui.weight(1));
+        TextView iv = entry("面试问答", lesson.interview.size() + " 道问答", 0xFF7C5CFF,
+                () -> startActivity(InterviewActivity.lesson(this, lesson.id)));
+        LinearLayout.LayoutParams ip = Ui.weight(1);
+        ip.leftMargin = dp(10);
+        entries.addView(iv, ip);
+        body.addView(entries, Ui.matchWrap(this, 12));
+
+        LinearLayout nav = Ui.horizontal(this);
+        Content.Lesson prev = lesson.index > 0 ? lesson.track.lessons.get(lesson.index - 1) : null;
+        Content.Lesson next = lesson.index + 1 < lesson.track.lessons.size()
+                ? lesson.track.lessons.get(lesson.index + 1) : null;
+        nav.addView(navButton(prev, "‹ 上一课"), Ui.weight(1));
+        LinearLayout.LayoutParams np = Ui.weight(1);
+        np.leftMargin = dp(10);
+        nav.addView(navButton(next, "下一课 ›"), np);
+        body.addView(nav, Ui.matchWrap(this, 12));
+        refresh();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (lesson != null) {
+            refresh();
+        }
+    }
+
+    private void refresh() {
+        boolean done = store.isDone(lesson.id);
+        doneButton.setText(done ? "✓ 已学完本课" : "学完了，标记完成");
+        Ui.clickable(doneButton, done ? Ui.light(accent, 0.85f) : accent, 12);
+        doneButton.setTextColor(done ? Ui.dark(accent, 0.2f) : 0xFFFFFFFF);
+        int best = store.bestScore(lesson.id);
+        quizEntry.setText(entryText("课后测验", best >= 0 ? "最佳 " + best + "% · " + lesson.quiz.size() + " 题"
+                : lesson.quiz.size() + " 道选择题"));
+    }
+
+    private CharSequence entryText(String title, String subtitle) {
+        android.text.SpannableStringBuilder s = new android.text.SpannableStringBuilder(title + "\n" + subtitle);
+        s.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length(), 0);
+        s.setSpan(new android.text.style.RelativeSizeSpan(0.8f), title.length() + 1, s.length(), 0);
+        s.setSpan(new android.text.style.ForegroundColorSpan(Ui.SUB), title.length() + 1, s.length(), 0);
+        return s;
+    }
+
+    private TextView entry(String title, String subtitle, int color, Runnable onClick) {
+        TextView view = Ui.text(this, entryText(title, subtitle), 15, color, false);
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(dp(12), dp(14), dp(12), dp(14));
+        Ui.clickable(view, Ui.CARD, 14);
+        view.setOnClickListener(v -> onClick.run());
+        return view;
+    }
+
+    private View navButton(Content.Lesson target, String label) {
+        TextView view = Ui.text(this, target == null ? label : label + "\n" + target.title, 13,
+                target == null ? Ui.LINE : Ui.SUB, false);
+        view.setGravity(Gravity.CENTER);
+        view.setMaxLines(2);
+        view.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        view.setPadding(dp(10), dp(10), dp(10), dp(10));
+        if (target != null) {
+            Ui.clickable(view, 0xFFECEEF3, 12);
+            view.setOnClickListener(v -> {
+                startActivity(new Intent(this, LessonActivity.class).putExtra(EXTRA_LESSON, target.id));
+                finish();
+            });
+        } else {
+            view.setBackground(Ui.round(this, 0xFFF0F1F5, 12));
+        }
+        return view;
+    }
+}

@@ -1,0 +1,4721 @@
+{
+  "id": "core",
+  "title": "核心算法",
+  "subtitle": "Transformer·强化学习·扩散",
+  "color": "#F2994A",
+  "intro": "覆盖大模型、端到端自动驾驶和具身智能共用的算法底座：Transformer、对比学习、生成模型和强化学习。面向多模态/生成模型、强化学习等算法岗的面试准备。",
+  "jd": [
+    {
+      "role": "多模态/生成模型算法工程师",
+      "points": [
+        "熟悉 Transformer、ViT 结构及注意力机制细节",
+        "掌握 CLIP 等对比学习方法与多模态对齐",
+        "熟悉 VAE、GAN、Diffusion、Flow Matching 原理",
+        "有 Stable Diffusion / DiT 训练或微调经验",
+        "熟练使用 PyTorch，了解大规模训练与采样加速"
+      ]
+    },
+    {
+      "role": "强化学习算法工程师",
+      "points": [
+        "掌握 MDP、Bellman 方程与价值/策略方法",
+        "熟悉 DQN、PPO、SAC 等主流算法及调参",
+        "了解 RLHF、GRPO 等大模型对齐方法",
+        "有仿真环境搭建或奖励设计经验",
+        "具备良好的数学基础和代码实现能力"
+      ]
+    },
+    {
+      "role": "端到端自动驾驶/具身智能算法工程师",
+      "points": [
+        "熟悉模仿学习、行为克隆及分布偏移问题",
+        "了解离线 RL、闭环仿真训练与评测",
+        "熟悉 Diffusion Policy、VLA 等生成式策略",
+        "具备多模态感知到规划的端到端建模经验"
+      ]
+    }
+  ],
+  "chapters": [
+    {
+      "id": "core_c1",
+      "title": "Transformer",
+      "lessons": [
+        {
+          "id": "core_attention",
+          "title": "Self-Attention 与缩放点积",
+          "summary": "注意力怎么算、为什么除 √dₖ、复杂度多少",
+          "minutes": 10,
+          "level": "入门",
+          "tags": [
+            "面试高频",
+            "手推公式",
+            "手写代码"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "直觉：按相关度加权求和"
+            },
+            {
+              "type": "text",
+              "text": "每个 token 发出查询 Q，和所有 token 的键 K 比相似度，再用相似度对值 V 加权求和。输出是“和我相关的信息的混合”。"
+            },
+            {
+              "type": "formula",
+              "text": "Attention(Q,K,V) = softmax(QKᵀ/√dₖ)V",
+              "explain": [
+                "Q = XW_Q：查询矩阵，形状 n×dₖ",
+                "K = XW_K：键矩阵，形状 n×dₖ",
+                "V = XW_V：值矩阵，形状 n×dᵥ",
+                "dₖ：键/查询的维度",
+                "softmax：按行归一化，每行权重和为 1"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "缩放点积注意力",
+              "nodes": [
+                {
+                  "id": "q",
+                  "label": "Q",
+                  "row": 0,
+                  "col": 0,
+                  "color": "blue"
+                },
+                {
+                  "id": "k",
+                  "label": "K",
+                  "row": 0,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "v",
+                  "label": "V",
+                  "row": 0,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "mm",
+                  "label": "QKᵀ",
+                  "row": 1,
+                  "col": 0,
+                  "color": "accent",
+                  "span": 2
+                },
+                {
+                  "id": "sc",
+                  "label": "÷ √dₖ",
+                  "row": 2,
+                  "col": 0,
+                  "color": "orange",
+                  "span": 2
+                },
+                {
+                  "id": "mask",
+                  "label": "Mask(可选)",
+                  "row": 3,
+                  "col": 0,
+                  "color": "gray",
+                  "span": 2
+                },
+                {
+                  "id": "sm",
+                  "label": "Softmax",
+                  "row": 4,
+                  "col": 0,
+                  "color": "purple",
+                  "span": 2
+                },
+                {
+                  "id": "out",
+                  "label": "加权求和 ×V",
+                  "row": 5,
+                  "col": 0,
+                  "color": "green",
+                  "span": 3
+                }
+              ],
+              "edges": [
+                {
+                  "from": "q",
+                  "to": "mm"
+                },
+                {
+                  "from": "k",
+                  "to": "mm"
+                },
+                {
+                  "from": "mm",
+                  "to": "sc"
+                },
+                {
+                  "from": "sc",
+                  "to": "mask"
+                },
+                {
+                  "from": "mask",
+                  "to": "sm"
+                },
+                {
+                  "from": "sm",
+                  "to": "out",
+                  "label": "权重A"
+                },
+                {
+                  "from": "v",
+                  "to": "out"
+                }
+              ],
+              "caption": "注意力权重 A 的形状为 n×n"
+            },
+            {
+              "type": "heading",
+              "text": "为什么除以 √dₖ"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "设 q、k 各分量独立、均值 0、方差 1",
+                "点积 q·k = Σqᵢkᵢ 的方差为 dₖ，dₖ 越大数值越大",
+                "大数值进 softmax 会接近 one-hot，梯度接近 0",
+                "除以 √dₖ 把方差拉回 1，softmax 不饱和、梯度稳定"
+              ]
+            },
+            {
+              "type": "plot",
+              "title": "softmax 饱和：sigmoid 类比",
+              "xmin": -8,
+              "xmax": 8,
+              "curves": [
+                {
+                  "fn": "sigmoid",
+                  "label": "σ(x)"
+                },
+                {
+                  "fn": "tanh",
+                  "label": "tanh(x)"
+                }
+              ],
+              "ymin": -1.2,
+              "ymax": 1.2,
+              "caption": "输入越大越落在平坦区，梯度趋近 0；softmax 同理"
+            },
+            {
+              "type": "heading",
+              "text": "复杂度"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "步骤",
+                "时间",
+                "显存"
+              ],
+              "rows": [
+                [
+                  "QKV 投影",
+                  "O(nd²)",
+                  "O(nd)"
+                ],
+                [
+                  "QKᵀ",
+                  "O(n²d)",
+                  "O(n²)"
+                ],
+                [
+                  "A·V",
+                  "O(n²d)",
+                  "O(nd)"
+                ]
+              ]
+            },
+            {
+              "type": "text",
+              "text": "序列长 n 大于 d 时 O(n²d) 占主导，长序列的瓶颈在注意力矩阵。FlashAttention 不改变计算量，靠分块减少显存读写，把显存降到 O(n)。"
+            },
+            {
+              "type": "code",
+              "text": "import torch, math\ndef attention(q, k, v, mask=None):\n    # q,k: [B,h,n,dk]  v: [B,h,n,dv]\n    scores = q @ k.transpose(-2, -1) / math.sqrt(q.size(-1))\n    if mask is not None:\n        scores = scores.masked_fill(mask == 0, float('-inf'))\n    attn = scores.softmax(dim=-1)\n    return attn @ v, attn",
+              "lang": "python"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "mask 要在 softmax 之前填 -inf（或很大的负数），不能在 softmax 之后乘 0，否则每行权重和不再是 1。fp16 下用 -1e4 或 dtype 最小值，避免溢出成 NaN。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "缩放点积注意力除以 √dₖ 的主要目的是？",
+              "options": [
+                "减少计算量",
+                "防止点积方差随 dₖ 增大导致 softmax 饱和",
+                "让权重和为 1",
+                "实现因果遮挡"
+              ],
+              "answer": 1,
+              "explain": "点积方差为 dₖ，过大使 softmax 接近 one-hot、梯度消失，缩放后方差为 1。"
+            },
+            {
+              "q": "序列长度 n、隐藏维度 d，self-attention 中 QKᵀ 的时间复杂度是？",
+              "options": [
+                "O(nd)",
+                "O(nd²)",
+                "O(n²d)",
+                "O(n³)"
+              ],
+              "answer": 2,
+              "explain": "n×d 乘 d×n，得 n×n 矩阵，每个元素 d 次乘加。"
+            },
+            {
+              "q": "注意力权重矩阵 softmax 是沿哪个方向归一化？",
+              "options": [
+                "对每个查询（行），在所有键上归一化",
+                "对每个键（列）归一化",
+                "整个矩阵归一化",
+                "不归一化"
+              ],
+              "answer": 0,
+              "explain": "每个查询 token 对所有键的权重和为 1。"
+            },
+            {
+              "q": "FlashAttention 主要优化了什么？",
+              "options": [
+                "把复杂度降到 O(n)",
+                "近似计算注意力",
+                "减少 HBM 读写、显存降为 O(n)",
+                "去掉 softmax"
+              ],
+              "answer": 2,
+              "explain": "它是精确注意力，FLOPs 不变，通过分块和在线 softmax 避免存 n×n 矩阵。"
+            },
+            {
+              "q": "实现 padding mask 时，正确做法是？",
+              "options": [
+                "softmax 后把 pad 位置乘 0",
+                "softmax 前把 pad 位置填 -inf",
+                "把 pad 的 V 置 0 即可",
+                "把 Q 置 0"
+              ],
+              "answer": 1,
+              "explain": "softmax 前填 -inf，exp 后为 0，且剩余权重仍归一化。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "为什么 attention 要除以 √dₖ？不除会怎样？",
+              "a": "1. 假设 q、k 分量独立、均值 0 方差 1，q·k 方差为 dₖ\n2. dₖ 大时 logits 绝对值大，softmax 趋向 one-hot\n3. one-hot 附近梯度很小，训练困难\n4. 除以 √dₖ 后方差归一为 1\n5. 补充：也可以用其他温度，√dₖ 是让方差恰为 1 的选择",
+              "level": "高频"
+            },
+            {
+              "q": "手写 self-attention（含 mask），并说明各张量形状。",
+              "a": "1. X:[B,n,d]，线性层得 Q,K,V，reshape 成 [B,h,n,dₖ]\n2. scores = QKᵀ/√dₖ:[B,h,n,n]\n3. mask==0 处填 -inf\n4. softmax(dim=-1) 后乘 V 得 [B,h,n,dₖ]\n5. 合并头得 [B,n,d]，再过输出投影 W_O",
+              "level": "高频"
+            },
+            {
+              "q": "Self-attention 的时间和空间复杂度？长序列怎么优化？",
+              "a": "1. 时间 O(n²d)，空间 O(n²)（存注意力矩阵）\n2. 精确优化：FlashAttention 分块计算，显存 O(n)\n3. 稀疏/局部：滑动窗口、Longformer、BigBird\n4. 线性注意力：核函数近似，O(nd²)\n5. 推理：KV Cache、MQA/GQA 减少 KV 显存",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "core_mha",
+          "title": "Multi-Head 与编解码结构",
+          "summary": "多头、Encoder/Decoder、三种 mask",
+          "minutes": 12,
+          "level": "入门",
+          "tags": [
+            "面试高频",
+            "结构"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "多头注意力"
+            },
+            {
+              "type": "text",
+              "text": "把 d 维拆成 h 个头，每头 dₖ=d/h，各自算注意力再拼接。不同头可以关注不同的模式（局部、句法、远距离），总计算量和单头相近。"
+            },
+            {
+              "type": "formula",
+              "text": "MultiHead(X) = Concat(head₁,…,head_h)W_O，headᵢ = Attention(XWᵢ_Q, XWᵢ_K, XWᵢ_V)",
+              "explain": [
+                "h：头数",
+                "Wᵢ_Q/K/V：第 i 个头的投影，d×dₖ",
+                "W_O：输出投影，d×d，融合各头信息"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "Transformer 编码器-解码器",
+              "nodes": [
+                {
+                  "id": "src",
+                  "label": "源序列嵌入",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "tgt",
+                  "label": "目标右移嵌入",
+                  "row": 0,
+                  "col": 2,
+                  "color": "gray"
+                },
+                {
+                  "id": "esa",
+                  "label": "Self-Attn",
+                  "row": 1,
+                  "col": 0,
+                  "color": "accent"
+                },
+                {
+                  "id": "msa",
+                  "label": "Masked\nSelf-Attn",
+                  "row": 1,
+                  "col": 2,
+                  "color": "accent"
+                },
+                {
+                  "id": "effn",
+                  "label": "FFN",
+                  "row": 2,
+                  "col": 0,
+                  "color": "blue"
+                },
+                {
+                  "id": "ca",
+                  "label": "Cross-Attn",
+                  "row": 2,
+                  "col": 2,
+                  "color": "purple"
+                },
+                {
+                  "id": "enc",
+                  "label": "Encoder 输出",
+                  "row": 3,
+                  "col": 0,
+                  "color": "green"
+                },
+                {
+                  "id": "dffn",
+                  "label": "FFN",
+                  "row": 3,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "lin",
+                  "label": "Linear+Softmax",
+                  "row": 4,
+                  "col": 2,
+                  "color": "orange"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "src",
+                  "to": "esa"
+                },
+                {
+                  "from": "esa",
+                  "to": "effn"
+                },
+                {
+                  "from": "effn",
+                  "to": "enc",
+                  "label": "×N"
+                },
+                {
+                  "from": "tgt",
+                  "to": "msa"
+                },
+                {
+                  "from": "msa",
+                  "to": "ca"
+                },
+                {
+                  "from": "enc",
+                  "to": "ca",
+                  "label": "K,V"
+                },
+                {
+                  "from": "ca",
+                  "to": "dffn"
+                },
+                {
+                  "from": "dffn",
+                  "to": "lin",
+                  "label": "×N"
+                }
+              ],
+              "caption": "每个子层外有残差 + LayerNorm"
+            },
+            {
+              "type": "heading",
+              "text": "三种注意力"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "类型",
+                "Q 来自",
+                "K/V 来自"
+              ],
+              "rows": [
+                [
+                  "Encoder 自注意力",
+                  "源序列",
+                  "源序列"
+                ],
+                [
+                  "Decoder 掩码自注意力",
+                  "目标序列",
+                  "目标序列"
+                ],
+                [
+                  "交叉注意力",
+                  "解码器",
+                  "编码器输出"
+                ]
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "Mask"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "Padding mask：屏蔽补齐位置，编码器和解码器都用",
+                "Causal mask：下三角，位置 i 只看 ≤i，保证自回归",
+                "训练用 teacher forcing + causal mask，一次并行算所有位置",
+                "推理逐 token 生成，配合 KV Cache 避免重复计算"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "Causal mask（4×4，✓可见）",
+              "nodes": [
+                {
+                  "id": "r0",
+                  "label": "✓ ✗ ✗ ✗",
+                  "row": 0,
+                  "col": 0,
+                  "color": "green",
+                  "span": 2
+                },
+                {
+                  "id": "r1",
+                  "label": "✓ ✓ ✗ ✗",
+                  "row": 1,
+                  "col": 0,
+                  "color": "green",
+                  "span": 2
+                },
+                {
+                  "id": "r2",
+                  "label": "✓ ✓ ✓ ✗",
+                  "row": 2,
+                  "col": 0,
+                  "color": "green",
+                  "span": 2
+                },
+                {
+                  "id": "r3",
+                  "label": "✓ ✓ ✓ ✓",
+                  "row": 3,
+                  "col": 0,
+                  "color": "green",
+                  "span": 2
+                },
+                {
+                  "id": "n",
+                  "label": "行=查询位置\n列=键位置",
+                  "row": 1,
+                  "col": 2,
+                  "color": "gray",
+                  "span": 2
+                }
+              ],
+              "edges": [],
+              "caption": "上三角填 -inf"
+            },
+            {
+              "type": "heading",
+              "text": "其他组件"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "FFN：两层 MLP，中间维度常为 4d，激活 ReLU/GELU/SwiGLU",
+                "Post-LN（原始）效果好但难训；Pre-LN 更稳定，大模型多用 Pre-LN + RMSNorm",
+                "参数量估算：每层约 12d²（注意力 4d²+FFN 8d²）",
+                "Decoder-only（GPT/LLaMA）只用掩码自注意力"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "常被追问：多头总计算量为什么和单头差不多？因为每头维度是 d/h，h 个头加起来仍是 d 维投影，只多了少量 reshape 开销。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "d=512、h=8 时，每个头的 dₖ 是？",
+              "options": [
+                "512",
+                "8",
+                "4096",
+                "64"
+              ],
+              "answer": 3,
+              "explain": "dₖ = d/h = 512/8 = 64。"
+            },
+            {
+              "q": "Decoder 的 Cross-Attention 中，K 和 V 来自哪里？",
+              "options": [
+                "编码器最终输出",
+                "解码器上一层",
+                "目标嵌入",
+                "位置编码"
+              ],
+              "answer": 0,
+              "explain": "Q 来自解码器，K/V 来自编码器输出，实现对源序列的对齐。"
+            },
+            {
+              "q": "Causal mask 的作用是？",
+              "options": [
+                "屏蔽 padding",
+                "防止位置 i 看到未来 token",
+                "降低复杂度",
+                "替代位置编码"
+              ],
+              "answer": 1,
+              "explain": "下三角 mask 保证自回归，训练可以并行。"
+            },
+            {
+              "q": "忽略 bias 与嵌入，一个标准 Transformer 层（FFN 4d）约多少参数？",
+              "options": [
+                "4d²",
+                "8d²",
+                "12d²",
+                "16d²"
+              ],
+              "answer": 2,
+              "explain": "注意力 Q/K/V/O 共 4d²，FFN 两个 d×4d 共 8d²，合计 12d²。"
+            },
+            {
+              "q": "相比 Post-LN，Pre-LN 的主要优点是？",
+              "options": [
+                "最终精度总是更高",
+                "参数更少",
+                "训练更稳定，可少用 warmup",
+                "推理更快"
+              ],
+              "answer": 2,
+              "explain": "Pre-LN 残差路径恒等，梯度更平稳，深层更容易训。"
+            },
+            {
+              "q": "Multi-Query Attention（MQA）共享的是？",
+              "options": [
+                "所有头共享 Q",
+                "所有头共享 K 和 V",
+                "所有层共享权重",
+                "共享 FFN"
+              ],
+              "answer": 1,
+              "explain": "MQA 让各头共享一组 K/V，减少 KV Cache；GQA 是分组共享。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "为什么用多头注意力？头数越多越好吗？",
+              "a": "1. 多个子空间，捕捉不同关系（位置、语义、句法）\n2. 计算量与单头接近\n3. 不是越多越好：dₖ 太小每头表达力不足，存在 low-rank 瓶颈\n4. 实验上大量头可剪掉，冗余明显\n5. 推理时可用 MQA/GQA 减少 KV 显存",
+              "level": "高频"
+            },
+            {
+              "q": "Encoder-only、Decoder-only、Encoder-Decoder 区别和代表模型？",
+              "a": "1. Encoder-only：双向注意力，适合理解，BERT\n2. Decoder-only：因果注意力，自回归生成，GPT/LLaMA\n3. Encoder-Decoder：编码双向+解码因果+交叉注意力，T5/原始 Transformer\n4. 大模型多选 Decoder-only：训练目标统一、扩展性好、KV Cache 友好",
+              "level": "高频"
+            },
+            {
+              "q": "Pre-LN 和 Post-LN 有什么区别？",
+              "a": "1. Post-LN：x+Sublayer(x) 后再 LN，原始论文用法\n2. Pre-LN：x+Sublayer(LN(x))\n3. Post-LN 深层梯度大，需 warmup，否则易发散；上限可能更高\n4. Pre-LN 训练稳定，但深层表征可能塌缩\n5. 现代 LLM 多用 Pre-LN + RMSNorm",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "core_posenc",
+          "title": "位置编码",
+          "summary": "正弦、可学习、相对位置，以及 RoPE 一瞥",
+          "minutes": 10,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "手推公式"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "为什么需要位置编码"
+            },
+            {
+              "type": "text",
+              "text": "注意力对输入排列是置换等变的：打乱 token 顺序，输出只跟着打乱。模型本身不知道顺序，必须额外注入位置信息。"
+            },
+            {
+              "type": "heading",
+              "text": "正弦位置编码"
+            },
+            {
+              "type": "formula",
+              "text": "PE(pos,2i) = sin(pos/10000^(2i/d))，PE(pos,2i+1) = cos(pos/10000^(2i/d))",
+              "explain": [
+                "pos：token 位置",
+                "i：维度序号，0…d/2-1",
+                "d：模型维度",
+                "10000：控制最长波长，波长从 2π 到 10000·2π"
+              ]
+            },
+            {
+              "type": "plot",
+              "title": "不同频率的位置分量",
+              "xmin": 0,
+              "xmax": 12,
+              "curves": [
+                {
+                  "fn": "sin",
+                  "label": "低维：高频"
+                },
+                {
+                  "fn": "cos",
+                  "label": "同频 cos 分量"
+                }
+              ],
+              "ymin": -1.2,
+              "ymax": 1.2,
+              "caption": "低维变化快、高维变化慢，像多位二进制计数"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "相加到 token 嵌入上，无参数，可外推到更长序列（效果有限）",
+                "PE(pos+k) 可由 PE(pos) 线性变换得到，便于表达相对位置",
+                "不同位置的编码点积只依赖距离 k"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "几类方案对比"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "方案",
+                "注入方式",
+                "外推"
+              ],
+              "rows": [
+                [
+                  "正弦绝对",
+                  "加到输入",
+                  "一般"
+                ],
+                [
+                  "可学习绝对",
+                  "加到输入",
+                  "差"
+                ],
+                [
+                  "相对位置偏置",
+                  "加到注意力logit",
+                  "较好"
+                ],
+                [
+                  "RoPE",
+                  "旋转 Q、K",
+                  "较好+插值"
+                ],
+                [
+                  "ALiBi",
+                  "按距离线性惩罚",
+                  "好"
+                ]
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "相对位置编码"
+            },
+            {
+              "type": "text",
+              "text": "Shaw 等人在注意力 logit 中加入与距离 j-i 相关的可学习项；T5 把距离分桶后加一个标量偏置。模型关心“隔多远”，不关心“在第几位”。"
+            },
+            {
+              "type": "heading",
+              "text": "RoPE 点到为止"
+            },
+            {
+              "type": "text",
+              "text": "RoPE 把 Q、K 每两维看成复数，按位置旋转角度 pos·θᵢ。旋转后 q·k 只依赖相对位置 m-n。LLaMA 等主流 LLM 采用，长上下文常用 NTK/YaRN 插值扩展。"
+            },
+            {
+              "type": "diagram",
+              "title": "位置信息注入点",
+              "nodes": [
+                {
+                  "id": "tok",
+                  "label": "Token 嵌入",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "abs",
+                  "label": "+ 绝对 PE",
+                  "row": 1,
+                  "col": 0,
+                  "color": "blue"
+                },
+                {
+                  "id": "qk",
+                  "label": "Q / K 投影",
+                  "row": 2,
+                  "col": 0,
+                  "color": "accent"
+                },
+                {
+                  "id": "rope",
+                  "label": "RoPE 旋转",
+                  "row": 2,
+                  "col": 1,
+                  "color": "purple"
+                },
+                {
+                  "id": "lg",
+                  "label": "QKᵀ logit",
+                  "row": 3,
+                  "col": 0,
+                  "color": "accent"
+                },
+                {
+                  "id": "rel",
+                  "label": "+ 相对偏置",
+                  "row": 3,
+                  "col": 1,
+                  "color": "orange"
+                },
+                {
+                  "id": "sm",
+                  "label": "Softmax",
+                  "row": 4,
+                  "col": 0,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "tok",
+                  "to": "abs"
+                },
+                {
+                  "from": "abs",
+                  "to": "qk"
+                },
+                {
+                  "from": "qk",
+                  "to": "rope",
+                  "dashed": true
+                },
+                {
+                  "from": "qk",
+                  "to": "lg"
+                },
+                {
+                  "from": "rel",
+                  "to": "lg",
+                  "dashed": true
+                },
+                {
+                  "from": "lg",
+                  "to": "sm"
+                }
+              ],
+              "caption": "绝对编码加在输入，RoPE 作用在 Q/K，相对偏置加在 logit"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "可学习绝对位置编码（BERT、ViT）长度固定，超出训练长度没有对应向量；ViT 换分辨率时要对位置嵌入做 2D 插值。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "Transformer 为什么需要位置编码？",
+              "options": [
+                "注意力本身对 token 顺序不敏感",
+                "加速收敛",
+                "防止过拟合",
+                "让 softmax 稳定"
+              ],
+              "answer": 0,
+              "explain": "注意力是置换等变的，不注入位置就无法区分顺序。"
+            },
+            {
+              "q": "正弦位置编码中，维度 i 越大，频率？",
+              "options": [
+                "越高",
+                "不变",
+                "随机",
+                "越低"
+              ],
+              "answer": 3,
+              "explain": "分母 10000^(2i/d) 随 i 增大，频率降低、波长变长。"
+            },
+            {
+              "q": "T5 的相对位置编码是怎么实现的？",
+              "options": [
+                "旋转 Q/K",
+                "按距离分桶，在 logit 上加可学习标量偏置",
+                "拼接位置向量",
+                "卷积"
+              ],
+              "answer": 1,
+              "explain": "T5 bias 按相对距离分桶，每个桶每个头一个标量。"
+            },
+            {
+              "q": "RoPE 使得 qₘ·kₙ 只依赖？",
+              "options": [
+                "m+n",
+                "m·n",
+                "m-n",
+                "max(m,n)"
+              ],
+              "answer": 2,
+              "explain": "旋转矩阵满足 R_mᵀR_n = R_(n-m)，内积只依赖相对位置。"
+            },
+            {
+              "q": "ViT 在更高分辨率微调时，位置嵌入通常怎么处理？",
+              "options": [
+                "直接截断",
+                "对位置嵌入做 2D 插值",
+                "重新随机初始化",
+                "去掉位置嵌入"
+              ],
+              "answer": 1,
+              "explain": "patch 数变多，需要把原网格的位置嵌入插值到新网格。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "介绍几种位置编码，各自优缺点？",
+              "a": "1. 正弦：无参数，有一定外推性，表达相对位置靠线性变换\n2. 可学习绝对：灵活，长度固定，难外推\n3. 相对位置（Shaw/T5）：在 logit 加距离相关项，泛化更好\n4. RoPE：旋转 Q/K，相对性好，兼容线性注意力，主流 LLM 用\n5. ALiBi：按距离线性惩罚，外推强",
+              "level": "高频"
+            },
+            {
+              "q": "正弦位置编码为什么能表示相对位置？",
+              "a": "1. 每对维度 (sin ωp, cos ωp)\n2. 利用和角公式，PE(p+k) = M(k)·PE(p)，M(k) 是只依赖 k 的旋转矩阵\n3. 所以相对偏移可通过线性变换表达\n4. PE(p)·PE(p+k) 只依赖 k",
+              "level": "进阶"
+            },
+            {
+              "q": "大模型如何扩展上下文长度？",
+              "a": "1. 位置插值 PI：把位置缩放到训练范围内\n2. NTK-aware：调整 RoPE 的 base，高频少插值、低频多插值\n3. YaRN：分频段插值+温度修正\n4. 配合少量长文本继续训练\n5. 工程上配合 FlashAttention、序列并行",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "core_vit",
+          "title": "ViT 与 Patch Embedding",
+          "summary": "把图像切块当 token 送进 Transformer",
+          "minutes": 10,
+          "level": "入门",
+          "tags": [
+            "面试高频",
+            "视觉"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "核心思路"
+            },
+            {
+              "type": "text",
+              "text": "ViT 把图像切成固定大小的 patch，每个 patch 拉平后线性投影成向量，当作一个 token。之后就是标准的 Transformer Encoder。"
+            },
+            {
+              "type": "formula",
+              "text": "N = HW/P²，z₀ = [x_cls; x₁E; …; x_N E] + E_pos",
+              "explain": [
+                "H,W：图像高宽；P：patch 边长",
+                "N：patch 数，即序列长度",
+                "E：投影矩阵，(P²·C)×D",
+                "x_cls：可学习分类 token",
+                "E_pos：可学习位置嵌入，(N+1)×D"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "ViT 前向流程",
+              "nodes": [
+                {
+                  "id": "img",
+                  "label": "图像 224×224",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "patch",
+                  "label": "切 16×16 patch",
+                  "row": 0,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "emb",
+                  "label": "线性投影\nConv16 s16",
+                  "row": 0,
+                  "col": 2,
+                  "color": "accent"
+                },
+                {
+                  "id": "cls",
+                  "label": "+[CLS]+位置",
+                  "row": 1,
+                  "col": 2,
+                  "color": "orange"
+                },
+                {
+                  "id": "enc",
+                  "label": "Transformer\nEncoder ×L",
+                  "row": 2,
+                  "col": 2,
+                  "color": "purple"
+                },
+                {
+                  "id": "head",
+                  "label": "CLS→MLP 头",
+                  "row": 3,
+                  "col": 2,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "img",
+                  "to": "patch"
+                },
+                {
+                  "from": "patch",
+                  "to": "emb"
+                },
+                {
+                  "from": "emb",
+                  "to": "cls",
+                  "label": "196个"
+                },
+                {
+                  "from": "cls",
+                  "to": "enc"
+                },
+                {
+                  "from": "enc",
+                  "to": "head"
+                }
+              ],
+              "caption": "224/16=14，共 196 个 patch，加 CLS 为 197"
+            },
+            {
+              "type": "code",
+              "text": "import torch.nn as nn\nclass PatchEmbed(nn.Module):\n    def __init__(self, p=16, c=3, d=768):\n        super().__init__()\n        self.proj = nn.Conv2d(c, d, kernel_size=p, stride=p)\n    def forward(self, x):            # x: [B,3,224,224]\n        x = self.proj(x)             # [B,768,14,14]\n        return x.flatten(2).transpose(1, 2)  # [B,196,768]",
+              "lang": "python"
+            },
+            {
+              "type": "tip",
+              "kind": "insight",
+              "text": "kernel=stride=P 的卷积等价于“切块+线性投影”，这是 patch embedding 的标准实现。"
+            },
+            {
+              "type": "heading",
+              "text": "和 CNN 对比"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "",
+                "CNN",
+                "ViT"
+              ],
+              "rows": [
+                [
+                  "归纳偏置",
+                  "局部性+平移等变",
+                  "很弱"
+                ],
+                [
+                  "感受野",
+                  "逐层扩大",
+                  "第一层即全局"
+                ],
+                [
+                  "小数据",
+                  "表现好",
+                  "易过拟合"
+                ],
+                [
+                  "大数据扩展",
+                  "饱和较早",
+                  "持续提升"
+                ]
+              ]
+            },
+            {
+              "type": "bars",
+              "title": "patch 大小与序列长度（224 输入）",
+              "items": [
+                {
+                  "label": "P=32",
+                  "value": 49
+                },
+                {
+                  "label": "P=16",
+                  "value": 196
+                },
+                {
+                  "label": "P=14",
+                  "value": 256
+                },
+                {
+                  "label": "P=8",
+                  "value": 784
+                }
+              ],
+              "unit": "个 token",
+              "caption": "patch 越小 token 越多，注意力成本按 N² 增长"
+            },
+            {
+              "type": "heading",
+              "text": "常见变体"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "DeiT：蒸馏 token + 强数据增强，只用 ImageNet-1k 也能训好",
+                "Swin：窗口注意力 + 移位窗口，层级特征，复杂度对图像线性",
+                "MAE：随机遮 75% patch 重建像素，自监督预训练",
+                "CLS token 也可换成全局平均池化（GAP）"
+              ]
+            }
+          ],
+          "quiz": [
+            {
+              "q": "224×224 图像、patch 16×16，序列长度（含 CLS）是？",
+              "options": [
+                "196",
+                "256",
+                "785",
+                "197"
+              ],
+              "answer": 3,
+              "explain": "14×14=196 个 patch，加 1 个 CLS token 为 197。"
+            },
+            {
+              "q": "ViT 的 patch embedding 通常怎么实现？",
+              "options": [
+                "kernel=stride=P 的卷积",
+                "3×3 卷积 stride 1",
+                "池化",
+                "双线性插值"
+              ],
+              "answer": 0,
+              "explain": "kernel=stride=P 的卷积就是对每个不重叠 patch 做线性投影。"
+            },
+            {
+              "q": "为什么 ViT 在小数据集上常不如 CNN？",
+              "options": [
+                "参数太少",
+                "缺少局部性、平移等变等归纳偏置",
+                "无法反向传播",
+                "没有激活函数"
+              ],
+              "answer": 1,
+              "explain": "ViT 需要从数据中学这些先验，数据不足时易过拟合。"
+            },
+            {
+              "q": "Swin Transformer 降低复杂度的关键是？",
+              "options": [
+                "去掉 FFN",
+                "用 RNN",
+                "窗口内注意力+移位窗口",
+                "减少层数"
+              ],
+              "answer": 2,
+              "explain": "窗口内注意力复杂度对 patch 数线性，移位窗口实现跨窗口交互。"
+            },
+            {
+              "q": "MAE 预训练的掩码比例大约是？",
+              "options": [
+                "15%",
+                "30%",
+                "50%",
+                "75%"
+              ],
+              "answer": 3,
+              "explain": "图像冗余高，MAE 遮 75% 才让重建任务足够难。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "ViT 和 CNN 的区别？各自适合什么场景？",
+              "a": "1. CNN 有局部性、平移等变的归纳偏置，小数据好用\n2. ViT 偏置弱，全局建模，数据/算力越大越好\n3. ViT 第一层即全局感受野\n4. 复杂度：ViT 对 token 数平方，高分辨率需窗口注意力\n5. 实际常混用：卷积 stem + Transformer，或 Swin/ConvNeXt",
+              "level": "基础"
+            },
+            {
+              "q": "ViT 的 CLS token 有什么作用？可以不要吗？",
+              "a": "1. 可学习向量，经过各层注意力汇聚全局信息\n2. 最后取 CLS 输出接分类头\n3. 可以不要：对所有 patch token 做平均池化，效果相近\n4. 检测/分割等密集任务直接用 patch token",
+              "level": "高频"
+            },
+            {
+              "q": "ViT 如何处理不同分辨率的输入？",
+              "a": "1. patch 大小不变，分辨率变化导致 patch 数变化\n2. 可学习位置嵌入需 2D 双线性/双三次插值到新网格\n3. 或换成相对位置/RoPE-2D 等可外推方案\n4. 也可用 NaViT 式打包不同分辨率",
+              "level": "进阶"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "core_c2",
+      "title": "表征学习",
+      "lessons": [
+        {
+          "id": "core_contrastive",
+          "title": "对比学习与 InfoNCE",
+          "summary": "拉近正样本、推远负样本的自监督目标",
+          "minutes": 10,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "手推公式",
+            "自监督"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "直觉"
+            },
+            {
+              "type": "text",
+              "text": "同一张图的两种增强视图是正样本对，其他图是负样本。训练编码器让正样本表示靠近、负样本远离，不需要人工标签。"
+            },
+            {
+              "type": "formula",
+              "text": "L = -log [ exp(sim(z,z⁺)/τ) / Σⱼ exp(sim(z,zⱼ)/τ) ]",
+              "explain": [
+                "z：锚点表示（L2 归一化）",
+                "z⁺：正样本表示",
+                "zⱼ：分母含 1 个正样本和 K 个负样本",
+                "sim：余弦相似度",
+                "τ：温度，越小越关注难负样本"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "insight",
+              "text": "InfoNCE 就是一个 (K+1) 类分类的交叉熵：正确类是正样本。它也是互信息 I(z;z⁺) 的下界，负样本越多界越紧：I ≥ log(K+1) - L。"
+            },
+            {
+              "type": "diagram",
+              "title": "SimCLR 框架",
+              "nodes": [
+                {
+                  "id": "x",
+                  "label": "图像 x",
+                  "row": 0,
+                  "col": 1,
+                  "color": "gray"
+                },
+                {
+                  "id": "a1",
+                  "label": "增强 t₁",
+                  "row": 1,
+                  "col": 0,
+                  "color": "blue"
+                },
+                {
+                  "id": "a2",
+                  "label": "增强 t₂",
+                  "row": 1,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "f1",
+                  "label": "编码器 f",
+                  "row": 2,
+                  "col": 0,
+                  "color": "accent"
+                },
+                {
+                  "id": "f2",
+                  "label": "编码器 f",
+                  "row": 2,
+                  "col": 2,
+                  "color": "accent"
+                },
+                {
+                  "id": "g1",
+                  "label": "投影头 g",
+                  "row": 3,
+                  "col": 0,
+                  "color": "purple"
+                },
+                {
+                  "id": "g2",
+                  "label": "投影头 g",
+                  "row": 3,
+                  "col": 2,
+                  "color": "purple"
+                },
+                {
+                  "id": "loss",
+                  "label": "InfoNCE",
+                  "row": 4,
+                  "col": 1,
+                  "color": "orange"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "x",
+                  "to": "a1"
+                },
+                {
+                  "from": "x",
+                  "to": "a2"
+                },
+                {
+                  "from": "a1",
+                  "to": "f1"
+                },
+                {
+                  "from": "a2",
+                  "to": "f2"
+                },
+                {
+                  "from": "f1",
+                  "to": "g1"
+                },
+                {
+                  "from": "f2",
+                  "to": "g2"
+                },
+                {
+                  "from": "g1",
+                  "to": "loss",
+                  "label": "z₁"
+                },
+                {
+                  "from": "g2",
+                  "to": "loss",
+                  "label": "z₂"
+                },
+                {
+                  "from": "f1",
+                  "to": "f2",
+                  "label": "共享",
+                  "dashed": true
+                }
+              ],
+              "caption": "下游任务用 f 的输出，丢掉投影头 g"
+            },
+            {
+              "type": "heading",
+              "text": "温度 τ 的作用"
+            },
+            {
+              "type": "plot",
+              "title": "ce_loss：正样本概率越低，损失越大",
+              "xmin": 0.02,
+              "xmax": 1,
+              "curves": [
+                {
+                  "fn": "ce_loss",
+                  "label": "-log p"
+                }
+              ],
+              "ymin": 0,
+              "ymax": 4,
+              "caption": "τ 小使分布更尖，难负样本梯度占比更高"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "τ 太小：只盯最难的负样本，容易把语义相近的样本也推开",
+                "τ 太大：所有负样本一视同仁，区分度差",
+                "SimCLR 常用 0.1~0.5，CLIP 把 τ 设成可学习参数"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "负样本从哪来"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "方法",
+                "负样本来源",
+                "要点"
+              ],
+              "rows": [
+                [
+                  "SimCLR",
+                  "同 batch",
+                  "需大 batch"
+                ],
+                [
+                  "MoCo",
+                  "队列+动量编码器",
+                  "小 batch 可用"
+                ],
+                [
+                  "BYOL/SimSiam",
+                  "无负样本",
+                  "预测头+停梯度"
+                ],
+                [
+                  "DINO",
+                  "无负样本",
+                  "自蒸馏+中心化"
+                ]
+              ]
+            },
+            {
+              "type": "bars",
+              "title": "SimCLR 线性评估 vs batch（示意）",
+              "items": [
+                {
+                  "label": "256",
+                  "value": 57
+                },
+                {
+                  "label": "1024",
+                  "value": 62.5
+                },
+                {
+                  "label": "4096",
+                  "value": 64.5
+                },
+                {
+                  "label": "8192",
+                  "value": 65
+                }
+              ],
+              "unit": "% top-1",
+              "caption": "大 batch 提供更多负样本，100 epoch 设置下趋势明显"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "无负样本方法要防表示坍塌（所有输出相同）。BYOL 靠预测头+动量目标网络，SimSiam 靠 stop-gradient，缺一个就会坍塌。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "InfoNCE 本质上等价于？",
+              "options": [
+                "MSE 回归",
+                "以正样本为正确类的多分类交叉熵",
+                "KL 散度",
+                "Hinge loss"
+              ],
+              "answer": 1,
+              "explain": "分子是正样本得分，分母是所有候选，形式就是 softmax 交叉熵。"
+            },
+            {
+              "q": "MoCo 用队列和动量编码器主要为了？",
+              "options": [
+                "加速前向",
+                "在小 batch 下获得大量且一致的负样本",
+                "去掉数据增强",
+                "替代投影头"
+              ],
+              "answer": 1,
+              "explain": "队列存历史 key，动量更新让 key 表示缓慢变化、保持一致。"
+            },
+            {
+              "q": "温度 τ 调得很小，会导致？",
+              "options": [
+                "所有负样本权重相同",
+                "损失恒为 0",
+                "梯度集中在最难的负样本上",
+                "表示坍塌"
+              ],
+              "answer": 2,
+              "explain": "τ 小时 softmax 更尖，难负样本占主导。"
+            },
+            {
+              "q": "SimSiam 去掉 stop-gradient 会怎样？",
+              "options": [
+                "效果更好",
+                "训练更快",
+                "无影响",
+                "表示坍塌成常数"
+              ],
+              "answer": 3,
+              "explain": "论文实验表明去掉停梯度后输出迅速坍塌。"
+            },
+            {
+              "q": "SimCLR 训练完，下游任务一般用哪层特征？",
+              "options": [
+                "编码器 f 的输出（投影头之前）",
+                "投影头 g 的输出",
+                "损失值",
+                "增强后的图像"
+              ],
+              "answer": 0,
+              "explain": "投影头会丢失部分对下游有用的信息，f 的输出更通用。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "写出 InfoNCE 损失，解释温度系数的作用。",
+              "a": "1. L = -log exp(s⁺/τ) / Σexp(sⱼ/τ)，s 为余弦相似度\n2. 等价于 K+1 分类交叉熵，也是互信息下界\n3. τ 控制分布尖锐度：小 τ 关注难负样本，有 hardness-aware 性质\n4. τ 过小会破坏语义相近样本的结构，过大区分度差\n5. 通常 0.05~0.5，或设为可学习",
+              "level": "高频"
+            },
+            {
+              "q": "MoCo 和 SimCLR 的区别？",
+              "a": "1. SimCLR：同 batch 互为负样本，需大 batch（4096+）\n2. MoCo：维护负样本队列，key 编码器用动量更新 θk←mθk+(1-m)θq\n3. 动量让队列中 key 表示一致\n4. MoCo v2 吸收了 SimCLR 的 MLP 头和强增强\n5. MoCo 显存需求更低",
+              "level": "基础"
+            },
+            {
+              "q": "BYOL 没有负样本，为什么不坍塌？",
+              "a": "1. 在线网络多一个预测头，目标网络是动量平均\n2. 目标网络不回传梯度，形成不对称\n3. 动量更新让目标缓慢变化，避免平凡解快速出现\n4. SimSiam 证明关键是 stop-gradient，动量不是必须\n5. BN 也有一定作用（隐式对比）",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "core_clip",
+          "title": "CLIP 图文对比预训练",
+          "summary": "用 4 亿图文对学共享嵌入，实现零样本分类",
+          "minutes": 10,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "多模态"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "做什么"
+            },
+            {
+              "type": "text",
+              "text": "CLIP 用图像编码器和文本编码器把图和文映射到同一空间。一个 batch 有 N 个图文对，配对的是正样本，其余 N²-N 个组合是负样本。"
+            },
+            {
+              "type": "diagram",
+              "title": "CLIP 训练结构",
+              "nodes": [
+                {
+                  "id": "img",
+                  "label": "图像 ×N",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "txt",
+                  "label": "文本 ×N",
+                  "row": 0,
+                  "col": 2,
+                  "color": "gray"
+                },
+                {
+                  "id": "ie",
+                  "label": "图像编码器\nViT/ResNet",
+                  "row": 1,
+                  "col": 0,
+                  "color": "blue"
+                },
+                {
+                  "id": "te",
+                  "label": "文本编码器\nTransformer",
+                  "row": 1,
+                  "col": 2,
+                  "color": "purple"
+                },
+                {
+                  "id": "ip",
+                  "label": "投影+L2归一",
+                  "row": 2,
+                  "col": 0,
+                  "color": "accent"
+                },
+                {
+                  "id": "tp",
+                  "label": "投影+L2归一",
+                  "row": 2,
+                  "col": 2,
+                  "color": "accent"
+                },
+                {
+                  "id": "sim",
+                  "label": "N×N 相似度矩阵",
+                  "row": 3,
+                  "col": 0,
+                  "color": "orange",
+                  "span": 3
+                },
+                {
+                  "id": "loss",
+                  "label": "对称交叉熵",
+                  "row": 4,
+                  "col": 0,
+                  "color": "green",
+                  "span": 3
+                }
+              ],
+              "edges": [
+                {
+                  "from": "img",
+                  "to": "ie"
+                },
+                {
+                  "from": "txt",
+                  "to": "te"
+                },
+                {
+                  "from": "ie",
+                  "to": "ip"
+                },
+                {
+                  "from": "te",
+                  "to": "tp"
+                },
+                {
+                  "from": "ip",
+                  "to": "sim",
+                  "label": "I"
+                },
+                {
+                  "from": "tp",
+                  "to": "sim",
+                  "label": "T"
+                },
+                {
+                  "from": "sim",
+                  "to": "loss",
+                  "label": "对角=正"
+                }
+              ],
+              "caption": "对角线是配对样本"
+            },
+            {
+              "type": "formula",
+              "text": "L = ½[CE(S, y) + CE(Sᵀ, y)]，S = I·Tᵀ·e^t",
+              "explain": [
+                "I,T：N×d 的归一化图像/文本嵌入",
+                "S：相似度 logits，N×N",
+                "y = [0,1,…,N-1]：对角线为标签",
+                "e^t：可学习温度的倒数（logit scale）",
+                "两项分别是图→文、文→图"
+              ]
+            },
+            {
+              "type": "code",
+              "text": "def clip_loss(img_emb, txt_emb, logit_scale):\n    i = F.normalize(img_emb, dim=-1)\n    t = F.normalize(txt_emb, dim=-1)\n    logits = logit_scale.exp() * i @ t.T   # [N,N]\n    y = torch.arange(len(i), device=i.device)\n    return (F.cross_entropy(logits, y) +\n            F.cross_entropy(logits.T, y)) / 2",
+              "lang": "python"
+            },
+            {
+              "type": "heading",
+              "text": "零样本分类"
+            },
+            {
+              "type": "steps",
+              "items": [
+                "把每个类名写成提示词：“a photo of a {类名}.”",
+                "文本编码器得到每类的文本嵌入",
+                "图像编码器得到测试图嵌入",
+                "取余弦相似度最高的类作为预测"
+              ]
+            },
+            {
+              "type": "bars",
+              "title": "ImageNet 零样本 top-1（约值）",
+              "items": [
+                {
+                  "label": "Visual N-Grams",
+                  "value": 11.5
+                },
+                {
+                  "label": "CLIP RN50",
+                  "value": 59.6
+                },
+                {
+                  "label": "CLIP ViT-L/14@336",
+                  "value": 76.2
+                }
+              ],
+              "unit": "%",
+              "caption": "最大 CLIP 零样本接近有监督 ResNet-50（76.1%）"
+            },
+            {
+              "type": "heading",
+              "text": "优缺点"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "优点：开放词表、零样本迁移强、对分布偏移更鲁棒",
+                "缺点：细粒度/计数/空间关系弱，对提示词敏感",
+                "依赖大 batch（32768）提供负样本",
+                "下游：Stable Diffusion 文本条件、LLaVA 视觉编码器、开放词表检测"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "常考变体：SigLIP 把 softmax 换成逐对 sigmoid 二分类，不需要全局归一化，小 batch 也稳定，多卡通信更省。"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "logit_scale 要截断（CLIP 上限 100），否则温度太小训练不稳定。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "batch 为 N 时，CLIP 每张图有多少个负样本文本？",
+              "options": [
+                "1",
+                "N-1",
+                "N",
+                "N²"
+              ],
+              "answer": 1,
+              "explain": "同 batch 其余 N-1 条文本都是负样本。"
+            },
+            {
+              "q": "CLIP 的损失为什么是对称的？",
+              "options": [
+                "为了减少计算",
+                "同时做图→文和文→图两个方向的分类",
+                "防止过拟合",
+                "因为相似度矩阵对称"
+              ],
+              "answer": 1,
+              "explain": "两方向都做交叉熵再平均，两个编码器都受约束。"
+            },
+            {
+              "q": "CLIP 零样本分类的做法是？",
+              "options": [
+                "在 ImageNet 上微调",
+                "训练线性分类头",
+                "用类名提示词的文本嵌入做最近邻",
+                "聚类"
+              ],
+              "answer": 2,
+              "explain": "类名构造提示词，取与图像嵌入相似度最高的类。"
+            },
+            {
+              "q": "SigLIP 相比 CLIP 的改动是？",
+              "options": [
+                "换成 CNN",
+                "去掉文本编码器",
+                "加入重建损失",
+                "用逐对 sigmoid 损失代替 softmax"
+              ],
+              "answer": 3,
+              "explain": "逐对二分类无需在整个 batch 上归一化。"
+            },
+            {
+              "q": "CLIP 中温度参数的处理方式是？",
+              "options": [
+                "作为可学习参数并设置上限",
+                "固定为 1",
+                "每个 epoch 手动衰减",
+                "不使用温度"
+              ],
+              "answer": 0,
+              "explain": "logit_scale 可学习，初始 1/0.07，截断在 100。"
+            },
+            {
+              "q": "下列哪项是 CLIP 的已知弱点？",
+              "options": [
+                "无法做零样本",
+                "计数与空间关系理解较弱",
+                "不能用 ViT",
+                "参数量太小"
+              ],
+              "answer": 1,
+              "explain": "CLIP 擅长整体语义匹配，细粒度、计数、空间推理较弱。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "讲一下 CLIP 的训练过程和损失函数。",
+              "a": "1. 双塔：图像编码器 + 文本编码器，投影到同一维度并 L2 归一化\n2. 计算 N×N 余弦相似度，乘可学习的 logit scale\n3. 对角线为正样本，按行、按列各做交叉熵再平均\n4. 4 亿图文对，batch 32768\n5. 推理时可零样本分类和图文检索",
+              "level": "高频"
+            },
+            {
+              "q": "CLIP 为什么能零样本分类？提示工程有什么用？",
+              "a": "1. 自然语言监督覆盖大量概念，文本塔可编码任意类名\n2. 分类变成图文检索\n3. 单词类名有歧义，“a photo of a {}.” 让文本分布接近训练数据\n4. 多提示词集成（80 个模板平均）可涨约 3-5 个点",
+              "level": "基础"
+            },
+            {
+              "q": "在多模态大模型（如 LLaVA）里，CLIP 视觉编码器起什么作用？有什么局限？",
+              "a": "1. 提供与语言对齐的视觉 token，经投影层接入 LLM\n2. 通常取倒数第二层 patch 特征\n3. 局限：分辨率低（224/336），细节和 OCR 弱\n4. 对比学习偏全局语义，定位能力差\n5. 改进：高分辨率切图、多编码器融合、SigLIP",
+              "level": "进阶"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "core_c3",
+      "title": "生成模型",
+      "lessons": [
+        {
+          "id": "core_vae",
+          "title": "VAE 变分自编码器",
+          "summary": "ELBO 推导与重参数化技巧",
+          "minutes": 12,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "手推公式"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "目标"
+            },
+            {
+              "type": "text",
+              "text": "想最大化数据似然 log p(x)，但 p(x)=∫p(x|z)p(z)dz 积不出来。VAE 引入编码器 q(z|x) 近似后验，转而最大化它的下界 ELBO。"
+            },
+            {
+              "type": "formula",
+              "text": "log p(x) ≥ E_q(z|x)[log p(x|z)] − KL(q(z|x) ‖ p(z)) = ELBO",
+              "explain": [
+                "q(z|x)：编码器，输出高斯 N(μ,σ²)",
+                "p(x|z)：解码器，重建 x",
+                "p(z)：先验，通常 N(0,I)",
+                "第一项：重建项；第二项：正则项",
+                "差值 = KL(q(z|x)‖p(z|x)) ≥ 0"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "VAE 结构",
+              "nodes": [
+                {
+                  "id": "x",
+                  "label": "输入 x",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "enc",
+                  "label": "编码器 q(z|x)",
+                  "row": 0,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "mu",
+                  "label": "μ",
+                  "row": 1,
+                  "col": 0,
+                  "color": "accent"
+                },
+                {
+                  "id": "sig",
+                  "label": "log σ²",
+                  "row": 1,
+                  "col": 2,
+                  "color": "accent"
+                },
+                {
+                  "id": "eps",
+                  "label": "ε ~ N(0,I)",
+                  "row": 2,
+                  "col": 2,
+                  "color": "gray"
+                },
+                {
+                  "id": "z",
+                  "label": "z = μ + σ⊙ε",
+                  "row": 2,
+                  "col": 0,
+                  "color": "orange",
+                  "span": 2
+                },
+                {
+                  "id": "dec",
+                  "label": "解码器 p(x|z)",
+                  "row": 3,
+                  "col": 0,
+                  "color": "purple",
+                  "span": 2
+                },
+                {
+                  "id": "xh",
+                  "label": "重建 x̂",
+                  "row": 4,
+                  "col": 0,
+                  "color": "green",
+                  "span": 2
+                }
+              ],
+              "edges": [
+                {
+                  "from": "x",
+                  "to": "enc"
+                },
+                {
+                  "from": "enc",
+                  "to": "mu"
+                },
+                {
+                  "from": "enc",
+                  "to": "sig"
+                },
+                {
+                  "from": "mu",
+                  "to": "z"
+                },
+                {
+                  "from": "sig",
+                  "to": "z"
+                },
+                {
+                  "from": "eps",
+                  "to": "z",
+                  "label": "采样"
+                },
+                {
+                  "from": "z",
+                  "to": "dec"
+                },
+                {
+                  "from": "dec",
+                  "to": "xh"
+                }
+              ],
+              "caption": "随机性被移到 ε，梯度可经 μ、σ 回传"
+            },
+            {
+              "type": "heading",
+              "text": "重参数化技巧"
+            },
+            {
+              "type": "text",
+              "text": "直接从 N(μ,σ²) 采样不可导。改写为 z=μ+σ⊙ε，ε~N(0,I) 与参数无关，于是 ∂z/∂μ=1、∂z/∂σ=ε，可以端到端反传。"
+            },
+            {
+              "type": "formula",
+              "text": "KL = ½ Σⱼ (μⱼ² + σⱼ² − log σⱼ² − 1)",
+              "explain": [
+                "j：隐变量维度",
+                "高斯对标准正态的 KL 有闭式解",
+                "μ=0、σ=1 时 KL=0"
+              ]
+            },
+            {
+              "type": "plot",
+              "title": "先验 p(z) = N(0,1)（单维）",
+              "xmin": -4,
+              "xmax": 4,
+              "curves": [
+                {
+                  "fn": "gaussian",
+                  "label": "N(0,1)"
+                }
+              ],
+              "ymin": 0,
+              "ymax": 0.45,
+              "caption": "KL 项把每个 q(z|x) 拉向标准正态，保证从先验采样能解码"
+            },
+            {
+              "type": "code",
+              "text": "def vae_loss(x, x_hat, mu, logvar, beta=1.0):\n    rec = F.mse_loss(x_hat, x, reduction='sum')\n    kl = -0.5 * torch.sum(1 + logvar - mu**2 - logvar.exp())\n    return rec + beta * kl\n\ndef reparam(mu, logvar):\n    std = (0.5 * logvar).exp()\n    return mu + std * torch.randn_like(std)",
+              "lang": "python"
+            },
+            {
+              "type": "heading",
+              "text": "常见问题"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "生成模糊：高斯似然等价于 MSE，倾向平均多种可能",
+                "后验坍塌：强解码器忽略 z，KL→0；用 KL 退火、free bits",
+                "β-VAE：β>1 加强解耦，重建变差",
+                "VQ-VAE：离散码本 + 直通估计，Stable Diffusion 用 KL-VAE 做压缩"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "面试常让手推 ELBO：log p(x) = log ∫ q·p(x,z)/q dz ≥ E_q[log p(x,z) − log q]，用 Jensen 不等式一步得到。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "ELBO 与 log p(x) 的差是？",
+              "options": [
+                "KL(q(z|x)‖p(z))",
+                "KL(q(z|x)‖p(z|x))",
+                "重建误差",
+                "0"
+              ],
+              "answer": 1,
+              "explain": "log p(x) − ELBO = KL(q(z|x)‖p(z|x))，非负，所以是下界。"
+            },
+            {
+              "q": "重参数化技巧解决的问题是？",
+              "options": [
+                "后验坍塌",
+                "生成模糊",
+                "采样操作不可导，梯度无法传到 μ、σ",
+                "KL 无闭式解"
+              ],
+              "answer": 2,
+              "explain": "把随机性移到外部噪声 ε，z 成为 μ、σ 的可导函数。"
+            },
+            {
+              "q": "编码器输出 μ=0、log σ²=0 时，该维 KL 项为？",
+              "options": [
+                "1",
+                "0.5",
+                "-1",
+                "0"
+              ],
+              "answer": 3,
+              "explain": "½(0+1−0−1)=0，与先验完全一致。"
+            },
+            {
+              "q": "VAE 生成图像常偏模糊，主要原因是？",
+              "options": [
+                "高斯似然（MSE）重建倾向平均多种模式",
+                "KL 项太小",
+                "解码器太深",
+                "使用了卷积"
+              ],
+              "answer": 0,
+              "explain": "MSE 对多模态目标取均值，细节被平滑。"
+            },
+            {
+              "q": "β-VAE 中 β>1 的效果是？",
+              "options": [
+                "重建更清晰",
+                "更强的 KL 约束，表示更解耦",
+                "去掉先验",
+                "等价于 GAN"
+              ],
+              "answer": 1,
+              "explain": "加大 KL 权重，鼓励各维独立，代价是重建质量。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "推导 VAE 的 ELBO。",
+              "a": "1. log p(x) = log ∫ p(x,z)dz = log E_q[p(x,z)/q(z|x)]\n2. Jensen：≥ E_q[log p(x,z) − log q(z|x)]\n3. 展开：E_q[log p(x|z)] − KL(q(z|x)‖p(z))\n4. 另一种：log p(x) = ELBO + KL(q(z|x)‖p(z|x))\n5. 最大化 ELBO 同时拉高似然、逼近真后验",
+              "level": "高频"
+            },
+            {
+              "q": "什么是重参数化技巧？为什么需要？",
+              "a": "1. 目标含 E_q[f(z)]，q 依赖参数，采样不可导\n2. 改写 z = μ + σ⊙ε，ε~N(0,I)\n3. 期望变成对固定分布 ε 的期望，可蒙特卡洛 + 反传\n4. 方差比 REINFORCE 估计低很多\n5. 离散变量用 Gumbel-Softmax",
+              "level": "基础"
+            },
+            {
+              "q": "什么是后验坍塌？怎么缓解？",
+              "a": "1. 解码器足够强（如自回归），不需要 z 也能重建\n2. KL 被压到 0，q(z|x)=p(z)，z 不携带信息\n3. 缓解：KL 退火（权重从 0 升到 1）\n4. free bits：每维 KL 低于阈值不惩罚\n5. 削弱解码器或用 VQ-VAE",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "core_gan",
+          "title": "GAN 生成对抗网络",
+          "summary": "minimax 博弈、训练不稳定与模式坍塌",
+          "minutes": 10,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "生成模型"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "博弈"
+            },
+            {
+              "type": "text",
+              "text": "生成器 G 把噪声 z 变成假样本，判别器 D 区分真假。G 想骗过 D，D 想分清。两者交替优化，理想终点是 G 生成的分布等于真实分布。"
+            },
+            {
+              "type": "formula",
+              "text": "min_G max_D V = E_x~p_data[log D(x)] + E_z~p(z)[log(1 − D(G(z)))]",
+              "explain": [
+                "D(x)：判别器认为 x 为真的概率",
+                "G(z)：由噪声 z 生成的样本",
+                "最优 D*(x) = p_data/(p_data + p_g)",
+                "代入后 G 最小化 2·JS(p_data‖p_g) − log4"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "GAN 训练回路",
+              "nodes": [
+                {
+                  "id": "z",
+                  "label": "噪声 z",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "g",
+                  "label": "生成器 G",
+                  "row": 1,
+                  "col": 0,
+                  "color": "accent"
+                },
+                {
+                  "id": "fake",
+                  "label": "假样本",
+                  "row": 2,
+                  "col": 0,
+                  "color": "orange"
+                },
+                {
+                  "id": "real",
+                  "label": "真样本 x",
+                  "row": 2,
+                  "col": 2,
+                  "color": "green"
+                },
+                {
+                  "id": "d",
+                  "label": "判别器 D",
+                  "row": 3,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "out",
+                  "label": "真/假概率",
+                  "row": 4,
+                  "col": 1,
+                  "color": "purple"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "z",
+                  "to": "g"
+                },
+                {
+                  "from": "g",
+                  "to": "fake"
+                },
+                {
+                  "from": "fake",
+                  "to": "d"
+                },
+                {
+                  "from": "real",
+                  "to": "d"
+                },
+                {
+                  "from": "d",
+                  "to": "out"
+                },
+                {
+                  "from": "out",
+                  "to": "g",
+                  "label": "梯度",
+                  "dashed": true
+                }
+              ],
+              "caption": "D 和 G 交替更新"
+            },
+            {
+              "type": "heading",
+              "text": "非饱和损失"
+            },
+            {
+              "type": "text",
+              "text": "训练初期 D 很容易识破假样本，log(1−D(G(z))) 梯度接近 0。实践中 G 改为最大化 log D(G(z))，梯度更大。"
+            },
+            {
+              "type": "plot",
+              "title": "G 的两种损失（x 为 D(G(z))）",
+              "xmin": 0.02,
+              "xmax": 1,
+              "curves": [
+                {
+                  "fn": "ce_loss",
+                  "label": "−log D：非饱和"
+                }
+              ],
+              "ymin": 0,
+              "ymax": 4,
+              "caption": "D(G(z))→0 时 −log D 梯度很大；原始 log(1−D) 在此处接近平坦"
+            },
+            {
+              "type": "heading",
+              "text": "常见问题"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "问题",
+                "表现",
+                "对策"
+              ],
+              "rows": [
+                [
+                  "模式坍塌",
+                  "只生成少数样本",
+                  "minibatch 判别"
+                ],
+                [
+                  "梯度消失",
+                  "D 太强",
+                  "非饱和/WGAN"
+                ],
+                [
+                  "训练震荡",
+                  "不收敛",
+                  "谱归一化/TTUR"
+                ],
+                [
+                  "评估难",
+                  "无似然",
+                  "FID / IS"
+                ]
+              ]
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "WGAN：用 Wasserstein 距离代替 JS，判别器需 1-Lipschitz（权重裁剪或梯度惩罚 GP）",
+                "谱归一化：约束每层谱范数，稳定 D",
+                "StyleGAN：映射网络 + AdaIN 风格注入，高质量人脸",
+                "条件 GAN / pix2pix：图像翻译"
+              ]
+            },
+            {
+              "type": "bars",
+              "title": "典型采样网络前向次数",
+              "items": [
+                {
+                  "label": "GAN",
+                  "value": 1
+                },
+                {
+                  "label": "VAE",
+                  "value": 1
+                },
+                {
+                  "label": "Flow(SD3)",
+                  "value": 28
+                },
+                {
+                  "label": "DDIM",
+                  "value": 50
+                },
+                {
+                  "label": "DDPM",
+                  "value": 1000
+                }
+              ],
+              "unit": "次",
+              "caption": "GAN 一步出图，DDPM 原始采样需 1000 步"
+            },
+            {
+              "type": "tip",
+              "kind": "insight",
+              "text": "模式坍塌的根源：G 每步只需骗过当前的 D，找到一个“万能”样本就够了，D 更新后 G 又跳到另一个模式，来回追逐。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "固定 G 时，最优判别器 D*(x) 等于？",
+              "options": [
+                "p_g/(p_data+p_g)",
+                "0.5",
+                "p_data/(p_data+p_g)",
+                "p_data"
+              ],
+              "answer": 2,
+              "explain": "对 V 关于 D(x) 逐点求导置零可得。"
+            },
+            {
+              "q": "原始 GAN 在最优 D 下，G 实际最小化的是？",
+              "options": [
+                "KL 散度",
+                "JS 散度",
+                "Wasserstein 距离",
+                "MSE"
+              ],
+              "answer": 1,
+              "explain": "V(D*,G) = 2·JS(p_data‖p_g) − log4。"
+            },
+            {
+              "q": "模式坍塌指的是？",
+              "options": [
+                "判别器输出全为 0.5",
+                "损失变成 NaN",
+                "生成器只产生少数几种样本",
+                "生成器梯度消失"
+              ],
+              "answer": 2,
+              "explain": "G 把多数噪声映射到少数模式，多样性丢失。"
+            },
+            {
+              "q": "WGAN-GP 中梯度惩罚的作用是？",
+              "options": [
+                "让判别器（critic）近似满足 1-Lipschitz",
+                "加速 G 收敛",
+                "防止过拟合",
+                "替代 BN"
+              ],
+              "answer": 0,
+              "explain": "Wasserstein 对偶形式要求 1-Lipschitz，GP 约束梯度范数接近 1。"
+            },
+            {
+              "q": "生成器常用 −log D(G(z)) 替代 log(1−D(G(z))) 的原因？",
+              "options": [
+                "计算更快",
+                "目标完全等价",
+                "能避免模式坍塌",
+                "训练初期梯度更大，避免饱和"
+              ],
+              "answer": 3,
+              "explain": "初期 D(G(z))≈0，原损失梯度很小，非饱和形式梯度大。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "GAN 训练为什么不稳定？有哪些改进？",
+              "a": "1. 两个网络的极小极大博弈，不一定收敛到纳什均衡\n2. 分布支撑集不重叠时 JS 为常数，梯度消失\n3. D 太强 G 学不动，D 太弱 G 无指导\n4. 改进：非饱和损失、WGAN/WGAN-GP、谱归一化\n5. TTUR 不同学习率、EMA 生成器、R1 正则",
+              "level": "高频"
+            },
+            {
+              "q": "什么是模式坍塌？怎么缓解？",
+              "a": "1. G 只生成少数模式，多样性差\n2. 原因：G 每步只针对当前 D 最优，缺乏覆盖所有模式的动力\n3. 缓解：minibatch discrimination、unrolled GAN\n4. WGAN 距离对分布整体敏感\n5. 引入条件、多样性正则（mode seeking loss）",
+              "level": "基础"
+            },
+            {
+              "q": "GAN、VAE、Diffusion 对比？",
+              "a": "1. GAN：一步采样快、质量高；训练不稳、模式坍塌、无似然\n2. VAE：训练稳、有 ELBO；样本模糊\n3. Diffusion：质量和多样性最好、训练稳定；采样慢（需多步）\n4. 加速：DDIM、蒸馏、一致性模型、Flow Matching",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "core_ddpm",
+          "title": "Diffusion：DDPM",
+          "summary": "前向加噪、预测噪声 ε 与噪声调度",
+          "minutes": 14,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "手推公式",
+            "生成模型"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "两个过程"
+            },
+            {
+              "type": "text",
+              "text": "前向过程：在 T 步里逐渐给图像加高斯噪声，最后变成纯噪声。反向过程：训练网络一步步去噪，从噪声还原图像。"
+            },
+            {
+              "type": "formula",
+              "text": "q(xₜ|xₜ₋₁) = N(√(1−βₜ)·xₜ₋₁, βₜI)",
+              "explain": [
+                "βₜ：第 t 步噪声方差，很小（1e-4 到 0.02）",
+                "αₜ = 1 − βₜ",
+                "T：总步数，DDPM 用 1000"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "xₜ = √ᾱₜ·x₀ + √(1−ᾱₜ)·ε，ε~N(0,I)",
+              "explain": [
+                "ᾱₜ = α₁α₂…αₜ：累计保留的信号比例",
+                "可以从 x₀ 一步跳到任意 xₜ，训练时随机采 t",
+                "t→T 时 ᾱₜ→0，xₜ 接近纯噪声"
+              ]
+            },
+            {
+              "type": "plot",
+              "title": "ᾱₜ 随 t/T 变化",
+              "xmin": 0,
+              "xmax": 1,
+              "curves": [
+                {
+                  "fn": "alpha_bar_linear",
+                  "label": "线性 β 调度"
+                },
+                {
+                  "fn": "alpha_bar_cosine",
+                  "label": "余弦调度"
+                }
+              ],
+              "ymin": 0,
+              "ymax": 1.05,
+              "caption": "线性调度后段信号掉得太快，余弦调度更平滑"
+            },
+            {
+              "type": "diagram",
+              "title": "DDPM 前向与反向",
+              "nodes": [
+                {
+                  "id": "x0",
+                  "label": "x₀ 图像",
+                  "row": 0,
+                  "col": 0,
+                  "color": "green"
+                },
+                {
+                  "id": "x1",
+                  "label": "x₁",
+                  "row": 0,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "xt",
+                  "label": "xₜ",
+                  "row": 0,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "xT",
+                  "label": "x_T 噪声",
+                  "row": 0,
+                  "col": 3,
+                  "color": "gray"
+                },
+                {
+                  "id": "net",
+                  "label": "ε_θ(xₜ, t)",
+                  "row": 2,
+                  "col": 1,
+                  "color": "accent",
+                  "span": 2
+                },
+                {
+                  "id": "r",
+                  "label": "反向去噪 p_θ",
+                  "row": 3,
+                  "col": 0,
+                  "color": "purple",
+                  "span": 4
+                }
+              ],
+              "edges": [
+                {
+                  "from": "x0",
+                  "to": "x1",
+                  "label": "加噪q"
+                },
+                {
+                  "from": "x1",
+                  "to": "xt"
+                },
+                {
+                  "from": "xt",
+                  "to": "xT"
+                },
+                {
+                  "from": "xt",
+                  "to": "net",
+                  "label": "输入"
+                },
+                {
+                  "from": "net",
+                  "to": "r",
+                  "label": "预测ε"
+                },
+                {
+                  "from": "r",
+                  "to": "x0",
+                  "label": "逐步还原",
+                  "dashed": true
+                }
+              ],
+              "caption": "前向固定无参数，反向由网络学习"
+            },
+            {
+              "type": "heading",
+              "text": "训练：预测噪声"
+            },
+            {
+              "type": "formula",
+              "text": "L_simple = E_t,x₀,ε ‖ε − ε_θ(√ᾱₜx₀ + √(1−ᾱₜ)ε, t)‖²",
+              "explain": [
+                "ε_θ：去噪网络（U-Net/DiT），输入 xₜ 和 t",
+                "去掉了 ELBO 各项权重，效果反而更好",
+                "等价于多尺度的去噪分数匹配"
+              ]
+            },
+            {
+              "type": "steps",
+              "items": [
+                "采样 x₀、t~Uniform{1..T}、ε~N(0,I)",
+                "构造 xₜ = √ᾱₜx₀ + √(1−ᾱₜ)ε",
+                "网络预测 ε_θ(xₜ,t)，算 MSE",
+                "反传更新"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "采样"
+            },
+            {
+              "type": "formula",
+              "text": "xₜ₋₁ = (1/√αₜ)(xₜ − βₜ/√(1−ᾱₜ)·ε_θ) + σₜz",
+              "explain": [
+                "z~N(0,I)，t=1 时不加噪",
+                "σₜ² 取 βₜ 或后验方差 β̃ₜ",
+                "需要从 T 走到 1，共 1000 次网络前向"
+              ]
+            },
+            {
+              "type": "table",
+              "headers": [
+                "预测目标",
+                "含义",
+                "常见于"
+              ],
+              "rows": [
+                [
+                  "ε",
+                  "噪声",
+                  "DDPM、SD1.x"
+                ],
+                [
+                  "x₀",
+                  "干净图像",
+                  "部分视频模型"
+                ],
+                [
+                  "v",
+                  "√ᾱε−√(1−ᾱ)x₀",
+                  "SD2、渐进蒸馏"
+                ]
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "常问：为什么预测 ε 而不是 x₀？ε 是单位方差目标，各 t 尺度一致，训练更稳；预测 x₀ 在高噪声时目标难、输出偏平均。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "xₜ 用 x₀ 一步表示时，x₀ 的系数是？",
+              "options": [
+                "√(1−ᾱₜ)",
+                "ᾱₜ",
+                "βₜ",
+                "√ᾱₜ"
+              ],
+              "answer": 3,
+              "explain": "xₜ = √ᾱₜ·x₀ + √(1−ᾱₜ)·ε。"
+            },
+            {
+              "q": "DDPM 训练时，每个样本的时间步 t 如何取？",
+              "options": [
+                "从 T 到 1 依次遍历",
+                "从 1..T 均匀随机采样",
+                "固定为 T",
+                "只取 t=1"
+              ],
+              "answer": 1,
+              "explain": "闭式公式支持任意 t，随机采样即可。"
+            },
+            {
+              "q": "余弦噪声调度相比线性调度的优点是？",
+              "options": [
+                "ᾱₜ 下降更平缓，低分辨率图像不会过早被噪声淹没",
+                "采样步数更少",
+                "无需训练",
+                "模型更小"
+              ],
+              "answer": 0,
+              "explain": "线性调度后段几乎全是噪声，浪费步数。"
+            },
+            {
+              "q": "DDPM 的 L_simple 本质上是？",
+              "options": [
+                "对抗损失",
+                "KL 散度",
+                "预测噪声的 MSE",
+                "交叉熵"
+              ],
+              "answer": 2,
+              "explain": "‖ε − ε_θ(xₜ,t)‖²。"
+            },
+            {
+              "q": "当 ᾱₜ 很小时，xₜ 主要由什么构成？",
+              "options": [
+                "原图",
+                "噪声",
+                "两者各半",
+                "全零"
+              ],
+              "answer": 1,
+              "explain": "信号系数 √ᾱₜ→0，噪声系数→1。"
+            },
+            {
+              "q": "v-prediction 中 v 的定义是？",
+              "options": [
+                "x₀",
+                "ε",
+                "√ᾱₜ·ε − √(1−ᾱₜ)·x₀",
+                "xₜ − x₀"
+              ],
+              "answer": 2,
+              "explain": "v 结合 ε 和 x₀，在高低噪声端都较稳定。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "推导 DDPM 前向过程的闭式解 q(xₜ|x₀)。",
+              "a": "1. xₜ = √αₜ xₜ₋₁ + √(1−αₜ) εₜ\n2. 代入 xₜ₋₁ = √αₜ₋₁ xₜ₋₂ + √(1−αₜ₋₁) εₜ₋₁\n3. 两个独立高斯相加，方差为 αₜ(1−αₜ₋₁)+(1−αₜ) = 1−αₜαₜ₋₁\n4. 递推得 xₜ = √ᾱₜ x₀ + √(1−ᾱₜ) ε\n5. 即 q(xₜ|x₀)=N(√ᾱₜx₀, (1−ᾱₜ)I)",
+              "level": "高频"
+            },
+            {
+              "q": "DDPM 的训练和采样流程？",
+              "a": "训练：\n1. 取 x₀、随机 t、噪声 ε\n2. 合成 xₜ，网络预测 ε，MSE\n采样：\n1. x_T~N(0,I)\n2. t=T..1，用 ε_θ 计算后验均值，加 σₜz\n3. 输出 x₀\n要点：训练并行随机 t，采样必须串行",
+              "level": "基础"
+            },
+            {
+              "q": "Diffusion 和 VAE、score matching 有什么联系？",
+              "a": "1. DDPM 可视为层级 VAE：编码器固定为加噪，T 层隐变量，维度与 x 相同\n2. 损失来自 ELBO，L_simple 是去权重版本\n3. ε_θ ∝ −√(1−ᾱₜ)·∇log p(xₜ)，即预测分数\n4. 连续时间下统一为 SDE（Song et al.），反向是 reverse SDE / 概率流 ODE",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "core_ddim_cfg",
+          "title": "DDIM、CFG 与隐空间扩散",
+          "summary": "加速采样、条件引导与在隐空间做扩散",
+          "minutes": 14,
+          "level": "高级",
+          "tags": [
+            "面试高频",
+            "工程",
+            "生成模型"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "DDIM：少步确定性采样"
+            },
+            {
+              "type": "text",
+              "text": "DDIM 构造一个非马尔可夫前向过程，边缘分布 q(xₜ|x₀) 与 DDPM 相同，所以能直接用训练好的 DDPM 模型，但可以跳步采样。"
+            },
+            {
+              "type": "formula",
+              "text": "xₜ₋₁ = √ᾱₜ₋₁·x̂₀ + √(1−ᾱₜ₋₁−σₜ²)·ε_θ + σₜz，x̂₀ = (xₜ − √(1−ᾱₜ)ε_θ)/√ᾱₜ",
+              "explain": [
+                "x̂₀：当前步预测的干净图像",
+                "σₜ=0：确定性 DDIM，可做反演（inversion）",
+                "σₜ 取 DDPM 后验方差时退化为 DDPM",
+                "子序列 τ 跳步，如 1000→50 步"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "Classifier-Free Guidance"
+            },
+            {
+              "type": "text",
+              "text": "训练时以概率约 10% 把条件 c 置空，同一个网络同时学会有条件和无条件预测。采样时把两者外推。"
+            },
+            {
+              "type": "formula",
+              "text": "ε̃ = ε_θ(xₜ,∅) + w·(ε_θ(xₜ,c) − ε_θ(xₜ,∅))",
+              "explain": [
+                "c：条件（文本嵌入等）；∅：空条件",
+                "w：引导系数，SD 常用 7.5",
+                "w=1 为普通条件生成；w>1 加强条件",
+                "代价：每步两次前向"
+              ]
+            },
+            {
+              "type": "bars",
+              "title": "CFG 系数 w 的影响（示意）",
+              "items": [
+                {
+                  "label": "w=1 多样性",
+                  "value": 9
+                },
+                {
+                  "label": "w=3",
+                  "value": 7
+                },
+                {
+                  "label": "w=7.5",
+                  "value": 5
+                },
+                {
+                  "label": "w=15",
+                  "value": 2
+                }
+              ],
+              "unit": "多样性",
+              "caption": "w 越大越贴合提示词，多样性下降，过大会过饱和"
+            },
+            {
+              "type": "tip",
+              "kind": "insight",
+              "text": "CFG 相当于在 log p(c|xₜ) 梯度方向放大：∇log p(x|c) − ∇log p(x) 就是隐式分类器的梯度，所以叫 classifier-free。"
+            },
+            {
+              "type": "heading",
+              "text": "Latent Diffusion 与 SD"
+            },
+            {
+              "type": "diagram",
+              "title": "Latent Diffusion 结构",
+              "nodes": [
+                {
+                  "id": "img",
+                  "label": "图像 512²",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "vae",
+                  "label": "VAE 编码器",
+                  "row": 0,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "z",
+                  "label": "隐变量 64²×4",
+                  "row": 0,
+                  "col": 2,
+                  "color": "accent"
+                },
+                {
+                  "id": "txt",
+                  "label": "文本提示",
+                  "row": 1,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "clip",
+                  "label": "CLIP 文本编码",
+                  "row": 1,
+                  "col": 1,
+                  "color": "purple"
+                },
+                {
+                  "id": "unet",
+                  "label": "U-Net / DiT\n去噪",
+                  "row": 2,
+                  "col": 2,
+                  "color": "orange"
+                },
+                {
+                  "id": "dec",
+                  "label": "VAE 解码器",
+                  "row": 3,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "out",
+                  "label": "生成图像",
+                  "row": 3,
+                  "col": 3,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "img",
+                  "to": "vae"
+                },
+                {
+                  "from": "vae",
+                  "to": "z",
+                  "label": "8倍下采样"
+                },
+                {
+                  "from": "z",
+                  "to": "unet",
+                  "label": "加噪"
+                },
+                {
+                  "from": "txt",
+                  "to": "clip"
+                },
+                {
+                  "from": "clip",
+                  "to": "unet",
+                  "label": "交叉注意力"
+                },
+                {
+                  "from": "unet",
+                  "to": "dec",
+                  "label": "去噪z₀"
+                },
+                {
+                  "from": "dec",
+                  "to": "out"
+                }
+              ],
+              "caption": "扩散在 8 倍下采样的隐空间进行，计算量大幅减少"
+            },
+            {
+              "type": "heading",
+              "text": "DiT：用 Transformer 做去噪网络"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "把隐变量切 patch 成 token，替换 U-Net",
+                "时间步 t 和类别通过 adaLN-Zero 注入（回归 LN 的 scale/shift，门控初始化为 0）",
+                "规模越大 FID 越低，扩展性好；SD3、Sora 类模型采用",
+                "SD3 的 MM-DiT：图像和文本 token 拼接做联合注意力"
+              ]
+            },
+            {
+              "type": "table",
+              "headers": [
+                "加速方法",
+                "思路"
+              ],
+              "rows": [
+                [
+                  "DPM-Solver",
+                  "高阶 ODE 求解器"
+                ],
+                [
+                  "渐进蒸馏",
+                  "学生两步并一步"
+                ],
+                [
+                  "一致性模型",
+                  "任意点映射到 x₀"
+                ],
+                [
+                  "LCM / Turbo",
+                  "蒸馏到 1-4 步"
+                ]
+              ]
+            }
+          ],
+          "quiz": [
+            {
+              "q": "DDIM 能直接复用 DDPM 训练的模型，原因是？",
+              "options": [
+                "两者网络结构不同",
+                "DDIM 重新训练了编码器",
+                "边缘分布 q(xₜ|x₀) 与 DDPM 相同",
+                "DDIM 不需要噪声预测"
+              ],
+              "answer": 2,
+              "explain": "训练目标只依赖边缘分布，DDIM 只改了采样过程。"
+            },
+            {
+              "q": "DDIM 中 σₜ=0 意味着？",
+              "options": [
+                "采样过程确定性，同一噪声得到同一图像",
+                "退化为 DDPM",
+                "无法生成",
+                "多样性最大"
+              ],
+              "answer": 0,
+              "explain": "无随机项，过程是 ODE 离散化，可反演。"
+            },
+            {
+              "q": "CFG 训练时如何得到无条件模型？",
+              "options": [
+                "单独训练一个无条件模型",
+                "以一定概率把条件置空",
+                "使用外部分类器",
+                "增大 batch"
+              ],
+              "answer": 1,
+              "explain": "同一网络随机丢弃条件，一并学会两种预测。"
+            },
+            {
+              "q": "CFG 系数 w 过大通常导致？",
+              "options": [
+                "多样性提高",
+                "图像过饱和、多样性降低",
+                "采样变快",
+                "完全忽略提示词"
+              ],
+              "answer": 1,
+              "explain": "外推过度使样本偏离数据流形，颜色过饱和。"
+            },
+            {
+              "q": "Stable Diffusion 在哪个空间做扩散？",
+              "options": [
+                "像素空间",
+                "CLIP 嵌入空间",
+                "频域",
+                "VAE 隐空间"
+              ],
+              "answer": 3,
+              "explain": "512² 图像压到 64²×4 隐变量再扩散。"
+            },
+            {
+              "q": "DiT 中条件信息主要通过什么注入？",
+              "options": [
+                "拼接到输入通道",
+                "adaLN-Zero 调制归一化参数",
+                "只用位置编码",
+                "损失函数加权"
+              ],
+              "answer": 1,
+              "explain": "t 和类别嵌入回归 LN 的 scale/shift 与门控。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "DDIM 和 DDPM 的区别？为什么 DDIM 可以少步采样？",
+              "a": "1. DDPM 反向是马尔可夫链，需逐步走完 T 步\n2. DDIM 构造非马尔可夫前向过程，边缘分布不变，训练目标相同\n3. 采样公式先预测 x̂₀ 再跳到 xₜ₋ₖ，可只走子序列\n4. σ=0 时是概率流 ODE 的离散化，确定性、可反演\n5. 50 步质量接近 DDPM 1000 步",
+              "level": "高频"
+            },
+            {
+              "q": "讲一下 Classifier-Free Guidance 的原理和实现。",
+              "a": "1. classifier guidance 需额外训练带噪分类器，用 ∇log p(c|xₜ) 引导\n2. CFG：训练时 10% 丢弃条件，一个模型学两种分数\n3. 采样：ε̃ = ε_∅ + w(ε_c − ε_∅)\n4. 由贝叶斯，ε_c − ε_∅ 对应隐式分类器梯度\n5. w 平衡保真度与多样性；可用负向提示替换 ∅",
+              "level": "高频"
+            },
+            {
+              "q": "Latent Diffusion 的动机？VAE 部分怎么训练？",
+              "a": "1. 像素空间扩散计算量大，且大量算力花在不可感知的细节上\n2. 先训练自编码器（KL 或 VQ 正则 + 感知损失 + 对抗损失）\n3. 压缩 8 倍，冻结后在隐空间训练扩散\n4. 文本条件经 Cross-Attention 注入\n5. 隐空间需缩放（SD 乘 0.18215）使方差接近 1",
+              "level": "进阶"
+            },
+            {
+              "q": "DiT 相比 U-Net 有什么优势？",
+              "a": "1. 纯 Transformer，结构统一，易扩展到大规模\n2. 计算量（Gflops）与 FID 强相关，扩展规律清晰\n3. 方便处理可变分辨率、视频（时空 patch）\n4. 与 LLM 基础设施（并行、FlashAttention）兼容\n5. 条件注入用 adaLN-Zero 效果最好",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "core_flow",
+          "title": "流匹配与 Rectified Flow",
+          "summary": "学习从噪声到数据的速度场，走直线",
+          "minutes": 12,
+          "level": "高级",
+          "tags": [
+            "前沿",
+            "生成模型",
+            "手推公式"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "核心想法"
+            },
+            {
+              "type": "text",
+              "text": "定义一条从噪声 x₀ 到数据 x₁ 的路径 xₜ，训练网络 v_θ(xₜ,t) 回归这条路径的速度。采样时从噪声出发解 ODE dx/dt=v_θ。"
+            },
+            {
+              "type": "formula",
+              "text": "xₜ = (1−t)·x₀ + t·x₁，目标速度 u = x₁ − x₀",
+              "explain": [
+                "x₀ ~ N(0,I)：噪声；x₁ ~ p_data：数据",
+                "t ∈ [0,1]：插值时间",
+                "u：线性路径上的恒定速度"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "L_CFM = E_t,x₀,x₁ ‖v_θ(xₜ, t) − (x₁ − x₀)‖²",
+              "explain": [
+                "v_θ：速度场网络",
+                "条件流匹配：对单个样本对回归，梯度与边际版本一致",
+                "无需模拟 ODE，训练像 DDPM 一样简单"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "Flow Matching 训练与采样",
+              "nodes": [
+                {
+                  "id": "n",
+                  "label": "噪声 x₀",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "d",
+                  "label": "数据 x₁",
+                  "row": 0,
+                  "col": 2,
+                  "color": "green"
+                },
+                {
+                  "id": "xt",
+                  "label": "线性插值 xₜ",
+                  "row": 1,
+                  "col": 0,
+                  "color": "accent",
+                  "span": 3
+                },
+                {
+                  "id": "v",
+                  "label": "v_θ(xₜ,t)",
+                  "row": 2,
+                  "col": 0,
+                  "color": "blue",
+                  "span": 2
+                },
+                {
+                  "id": "u",
+                  "label": "目标 x₁−x₀",
+                  "row": 2,
+                  "col": 2,
+                  "color": "orange"
+                },
+                {
+                  "id": "l",
+                  "label": "MSE",
+                  "row": 3,
+                  "col": 0,
+                  "color": "purple",
+                  "span": 3
+                },
+                {
+                  "id": "ode",
+                  "label": "采样：Euler 解 ODE",
+                  "row": 4,
+                  "col": 0,
+                  "color": "green",
+                  "span": 3
+                }
+              ],
+              "edges": [
+                {
+                  "from": "n",
+                  "to": "xt"
+                },
+                {
+                  "from": "d",
+                  "to": "xt"
+                },
+                {
+                  "from": "xt",
+                  "to": "v"
+                },
+                {
+                  "from": "v",
+                  "to": "l"
+                },
+                {
+                  "from": "u",
+                  "to": "l"
+                },
+                {
+                  "from": "l",
+                  "to": "ode",
+                  "label": "训练后",
+                  "dashed": true
+                }
+              ],
+              "caption": "采样：x ← x + Δt·v_θ(x,t)，t 从 0 走到 1"
+            },
+            {
+              "type": "plot",
+              "title": "插值系数随 t（线性路径）",
+              "xmin": 0,
+              "xmax": 1,
+              "curves": [
+                {
+                  "fn": "linear",
+                  "label": "数据系数 t"
+                },
+                {
+                  "fn": "linear_decay",
+                  "label": "噪声系数 1−t"
+                }
+              ],
+              "ymin": 0,
+              "ymax": 1.05,
+              "caption": "与 DDPM 的 √ᾱₜ 曲线相比，线性路径更直"
+            },
+            {
+              "type": "code",
+              "text": "def fm_loss(model, x1):\n    x0 = torch.randn_like(x1)\n    t = torch.rand(x1.size(0), 1, 1, 1, device=x1.device)\n    xt = (1 - t) * x0 + t * x1\n    return F.mse_loss(model(xt, t.flatten()), x1 - x0)\n\n@torch.no_grad()\ndef sample(model, x, steps=20):\n    for i in range(steps):\n        t = torch.full((x.size(0),), i / steps, device=x.device)\n        x = x + model(x, t) / steps\n    return x",
+              "lang": "python"
+            },
+            {
+              "type": "heading",
+              "text": "Rectified Flow：把路径拉直"
+            },
+            {
+              "type": "steps",
+              "items": [
+                "用随机配对 (x₀,x₁) 训练第一个流模型",
+                "用它从 x₀ 解 ODE 得到 x̂₁，形成新配对 (x₀,x̂₁)",
+                "在新配对上再训练（Reflow），轨迹交叉更少、更直",
+                "路径越直，Euler 少步误差越小，甚至可蒸馏到 1 步"
+              ]
+            },
+            {
+              "type": "table",
+              "headers": [
+                "",
+                "DDPM",
+                "Flow Matching"
+              ],
+              "rows": [
+                [
+                  "过程",
+                  "SDE/马尔可夫链",
+                  "ODE"
+                ],
+                [
+                  "回归目标",
+                  "噪声 ε",
+                  "速度 x₁−x₀"
+                ],
+                [
+                  "路径",
+                  "弯曲",
+                  "直线（条件下）"
+                ],
+                [
+                  "代表模型",
+                  "SD1.5",
+                  "SD3、FLUX"
+                ]
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "时间约定因论文而异：有的 t=0 是数据、t=1 是噪声（SD3 写法），速度方向随之取反。读代码先看清约定。"
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "具身智能常考：π0 等 VLA 模型用 flow matching 动作头生成连续动作块，比自回归离散 token 更适合高频精细控制。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "Flow Matching（线性路径）回归的目标是？",
+              "options": [
+                "噪声 ε",
+                "x₁ − x₀",
+                "分数 ∇log p",
+                "x₀"
+              ],
+              "answer": 1,
+              "explain": "线性插值的速度是常量 x₁−x₀。"
+            },
+            {
+              "q": "Flow Matching 采样本质上是在？",
+              "options": [
+                "解一个 ODE",
+                "做 MCMC",
+                "训练判别器",
+                "解 SDE 必须加噪"
+              ],
+              "answer": 0,
+              "explain": "从噪声沿学到的速度场积分到数据。"
+            },
+            {
+              "q": "Reflow 的作用是？",
+              "options": [
+                "增加网络深度",
+                "加大噪声",
+                "把 ODE 轨迹拉直，减少采样步数",
+                "提高 CFG 系数"
+              ],
+              "answer": 2,
+              "explain": "用模型自身生成的配对重训，减少轨迹交叉。"
+            },
+            {
+              "q": "下列哪个模型采用了 Rectified Flow 训练？",
+              "options": [
+                "DDPM",
+                "GAN",
+                "VQ-VAE",
+                "Stable Diffusion 3"
+              ],
+              "answer": 3,
+              "explain": "SD3 使用 rectified flow 目标和 MM-DiT。"
+            },
+            {
+              "q": "为什么直线路径更利于少步采样？",
+              "options": [
+                "网络更小",
+                "Euler 法在直线上没有离散化误差",
+                "不需要条件",
+                "损失更小"
+              ],
+              "answer": 1,
+              "explain": "速度沿轨迹不变时一步 Euler 即精确。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "Flow Matching 和 Diffusion 的区别与联系？",
+              "a": "1. 都是从噪声到数据的连续变换，训练都是无模拟的回归\n2. Diffusion 预测噪声/分数，路径由噪声调度决定，较弯\n3. FM 直接回归速度场，可选任意路径，线性路径最常用\n4. Diffusion 的概率流 ODE 是 FM 的特例（高斯路径）\n5. FM 训练目标简单，少步采样更好",
+              "level": "高频"
+            },
+            {
+              "q": "什么是条件流匹配（CFM），为什么能代替边际流匹配？",
+              "a": "1. 边际速度场 u(x,t) 需对所有数据积分，不可算\n2. CFM 对单个 (x₀,x₁) 回归条件速度 x₁−x₀\n3. 可证两者梯度相同（差一个与 θ 无关的常数）\n4. 所以按样本对训练即可学到边际速度场",
+              "level": "进阶"
+            },
+            {
+              "q": "为什么具身智能/机器人策略里流行 flow matching / diffusion 动作头？",
+              "a": "1. 动作分布多模态（绕左绕右都行），MSE 回归会取平均导致撞上\n2. 生成模型可表达多峰分布\n3. 连续动作块，高频控制精度高\n4. FM 比 Diffusion 少步采样，满足实时性\n5. 代表：Diffusion Policy、π0",
+              "level": "进阶"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "core_c4",
+      "title": "强化学习",
+      "lessons": [
+        {
+          "id": "core_mdp",
+          "title": "MDP 与 Bellman 方程",
+          "summary": "强化学习的数学框架与价值迭代",
+          "minutes": 12,
+          "level": "入门",
+          "tags": [
+            "面试高频",
+            "手推公式",
+            "强化学习"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "MDP 五元组"
+            },
+            {
+              "type": "text",
+              "text": "马尔可夫决策过程 (S, A, P, R, γ)：智能体在状态 s 选动作 a，环境按 P(s'|s,a) 转移并给奖励 r。目标是最大化折扣累计回报。"
+            },
+            {
+              "type": "diagram",
+              "title": "智能体-环境交互",
+              "nodes": [
+                {
+                  "id": "ag",
+                  "label": "智能体 π(a|s)",
+                  "row": 0,
+                  "col": 0,
+                  "color": "accent",
+                  "span": 2
+                },
+                {
+                  "id": "env",
+                  "label": "环境 P, R",
+                  "row": 0,
+                  "col": 2,
+                  "color": "blue",
+                  "span": 2
+                },
+                {
+                  "id": "a",
+                  "label": "动作 aₜ",
+                  "row": 1,
+                  "col": 1,
+                  "color": "orange",
+                  "span": 2
+                },
+                {
+                  "id": "s",
+                  "label": "状态 sₜ₊₁",
+                  "row": 2,
+                  "col": 0,
+                  "color": "green",
+                  "span": 2
+                },
+                {
+                  "id": "r",
+                  "label": "奖励 rₜ",
+                  "row": 2,
+                  "col": 2,
+                  "color": "purple",
+                  "span": 2
+                }
+              ],
+              "edges": [
+                {
+                  "from": "ag",
+                  "to": "a"
+                },
+                {
+                  "from": "a",
+                  "to": "env"
+                },
+                {
+                  "from": "env",
+                  "to": "s"
+                },
+                {
+                  "from": "env",
+                  "to": "r"
+                },
+                {
+                  "from": "s",
+                  "to": "ag",
+                  "label": "观测",
+                  "dashed": true
+                },
+                {
+                  "from": "r",
+                  "to": "ag",
+                  "label": "反馈",
+                  "dashed": true
+                }
+              ],
+              "caption": "马尔可夫性：下一状态只依赖当前状态和动作"
+            },
+            {
+              "type": "formula",
+              "text": "Gₜ = rₜ + γrₜ₊₁ + γ²rₜ₊₂ + …",
+              "explain": [
+                "Gₜ：从 t 开始的回报",
+                "γ∈[0,1)：折扣因子，越小越短视",
+                "有效视野约 1/(1−γ)，γ=0.99 约 100 步"
+              ]
+            },
+            {
+              "type": "bars",
+              "title": "折扣权重 γᵏ（γ=0.9）",
+              "items": [
+                {
+                  "label": "k=0",
+                  "value": 1.0
+                },
+                {
+                  "label": "k=1",
+                  "value": 0.9
+                },
+                {
+                  "label": "k=5",
+                  "value": 0.59
+                },
+                {
+                  "label": "k=10",
+                  "value": 0.35
+                },
+                {
+                  "label": "k=20",
+                  "value": 0.12
+                }
+              ],
+              "caption": "越远的奖励权重越小"
+            },
+            {
+              "type": "heading",
+              "text": "价值函数与 Bellman 方程"
+            },
+            {
+              "type": "formula",
+              "text": "V^π(s) = Σₐ π(a|s) Σ_s' P(s'|s,a)[R + γV^π(s')]",
+              "explain": [
+                "V^π(s)：在 s 按 π 行动的期望回报",
+                "Q^π(s,a)：先做 a 再按 π 的期望回报",
+                "V^π(s) = Σₐ π(a|s) Q^π(s,a)",
+                "期望方程：当前价值 = 即时奖励 + 折扣后继价值"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "V*(s) = maxₐ Σ_s' P(s'|s,a)[R + γV*(s')]",
+              "explain": [
+                "V*：最优价值函数",
+                "Bellman 最优方程，max 替代对策略求期望",
+                "π*(s) = argmaxₐ Q*(s,a)"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "价值迭代与策略迭代"
+            },
+            {
+              "type": "steps",
+              "items": [
+                "初始化 V(s)=0",
+                "对所有 s：V(s) ← maxₐ Σ P(s'|s,a)[R + γV(s')]",
+                "重复直到 max|ΔV| < ε",
+                "按 argmax 取出贪心策略"
+              ]
+            },
+            {
+              "type": "table",
+              "headers": [
+                "方法",
+                "每轮做什么",
+                "特点"
+              ],
+              "rows": [
+                [
+                  "价值迭代",
+                  "Bellman 最优备份",
+                  "每轮便宜"
+                ],
+                [
+                  "策略迭代",
+                  "评估+改进",
+                  "迭代轮数少"
+                ],
+                [
+                  "蒙特卡洛",
+                  "用完整回报估计",
+                  "无偏高方差"
+                ],
+                [
+                  "TD(0)",
+                  "用 r+γV(s')",
+                  "有偏低方差"
+                ]
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "insight",
+              "text": "Bellman 最优算子是 γ-压缩映射，所以价值迭代从任意初值都收敛到唯一的 V*。"
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "区分 model-based 和 model-free：价值迭代需要知道 P 和 R；Q-learning 只靠采样交互，不需要模型。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "γ=0.99 时，有效规划视野大约是？",
+              "options": [
+                "10 步",
+                "100 步",
+                "1000 步",
+                "无限"
+              ],
+              "answer": 1,
+              "explain": "有效视野约 1/(1−γ) = 100。"
+            },
+            {
+              "q": "V^π(s) 与 Q^π(s,a) 的关系是？",
+              "options": [
+                "V = maxₐ Q",
+                "V = Σₐ π(a|s)Q(s,a)",
+                "Q = V + r",
+                "两者无关"
+              ],
+              "answer": 1,
+              "explain": "V 是 Q 在策略下的期望；V* 才等于 maxₐ Q*。"
+            },
+            {
+              "q": "价值迭代为什么一定收敛？",
+              "options": [
+                "Bellman 最优算子是 γ-压缩映射",
+                "因为奖励有界",
+                "使用了神经网络",
+                "策略固定"
+              ],
+              "answer": 0,
+              "explain": "压缩映射定理保证唯一不动点，误差按 γ 收缩。"
+            },
+            {
+              "q": "TD 学习相比蒙特卡洛的特点是？",
+              "options": [
+                "无偏、高方差",
+                "必须等回合结束",
+                "有偏、低方差，可单步更新",
+                "需要环境模型"
+              ],
+              "answer": 2,
+              "explain": "TD 用估计值自举，引入偏差但方差小。"
+            },
+            {
+              "q": "下面哪个需要已知环境转移模型 P？",
+              "options": [
+                "Q-learning",
+                "REINFORCE",
+                "PPO",
+                "价值迭代"
+              ],
+              "answer": 3,
+              "explain": "动态规划方法需要 P 和 R 做期望备份。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "写出 Bellman 期望方程和最优方程，说明区别。",
+              "a": "1. 期望：V^π(s)=Σₐπ(a|s)Σ_s'P[R+γV^π(s')]，评估给定策略\n2. 最优：V*(s)=maxₐΣ_s'P[R+γV*(s')]\n3. 前者线性，可直接解线性方程组\n4. 后者含 max，非线性，需迭代\n5. Q 形式：Q*(s,a)=E[r+γmaxₐ'Q*(s',a')]",
+              "level": "高频"
+            },
+            {
+              "q": "价值迭代和策略迭代的区别？",
+              "a": "1. 策略迭代：完整评估当前策略 → 贪心改进，交替至策略不变\n2. 价值迭代：每步直接做最优备份，相当于评估只做一步\n3. 策略迭代外层轮数少但每轮贵\n4. 两者都收敛到最优，都要求已知模型\n5. 广义策略迭代（GPI）统一二者",
+              "level": "基础"
+            },
+            {
+              "q": "折扣因子 γ 的作用？取值怎么选？",
+              "a": "1. 保证无限时长回报有界\n2. 表达对近期奖励的偏好\n3. 降低远期估计方差\n4. 太小短视，太大信用分配难、方差大\n5. 常用 0.99；稀疏奖励长任务用 0.995-0.999",
+              "level": "基础"
+            }
+          ]
+        },
+        {
+          "id": "core_dqn",
+          "title": "Q-learning 与 DQN",
+          "summary": "时序差分、经验回放和目标网络",
+          "minutes": 12,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "强化学习"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "Q-learning"
+            },
+            {
+              "type": "formula",
+              "text": "Q(s,a) ← Q(s,a) + α[r + γ·maxₐ' Q(s',a') − Q(s,a)]",
+              "explain": [
+                "α：学习率",
+                "r + γmaxQ(s',a')：TD 目标",
+                "方括号内：TD 误差 δ",
+                "off-policy：目标用 max，与实际行为策略无关"
+              ]
+            },
+            {
+              "type": "table",
+              "headers": [
+                "",
+                "Q-learning",
+                "SARSA"
+              ],
+              "rows": [
+                [
+                  "目标",
+                  "max Q(s',a')",
+                  "Q(s',a') 实采"
+                ],
+                [
+                  "类型",
+                  "off-policy",
+                  "on-policy"
+                ],
+                [
+                  "悬崖任务",
+                  "贴边走",
+                  "绕远更安全"
+                ]
+              ]
+            },
+            {
+              "type": "text",
+              "text": "行为策略常用 ε-greedy：以 ε 概率随机动作探索，否则选 argmax Q。ε 从 1 逐步衰减到 0.01~0.1。"
+            },
+            {
+              "type": "heading",
+              "text": "DQN：用网络近似 Q"
+            },
+            {
+              "type": "text",
+              "text": "状态是图像等高维输入时没法查表，用网络 Q(s,a;θ) 输出所有动作的 Q 值。直接套 Q-learning 会不稳定，DQN 加了两个关键技巧。"
+            },
+            {
+              "type": "diagram",
+              "title": "DQN 训练流程",
+              "nodes": [
+                {
+                  "id": "env",
+                  "label": "环境",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "buf",
+                  "label": "经验回放池",
+                  "row": 0,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "q",
+                  "label": "在线网络 Q_θ",
+                  "row": 1,
+                  "col": 0,
+                  "color": "accent"
+                },
+                {
+                  "id": "tq",
+                  "label": "目标网络 Q_θ⁻",
+                  "row": 1,
+                  "col": 2,
+                  "color": "purple"
+                },
+                {
+                  "id": "tgt",
+                  "label": "y=r+γmax Q_θ⁻",
+                  "row": 2,
+                  "col": 2,
+                  "color": "orange"
+                },
+                {
+                  "id": "loss",
+                  "label": "(y − Q_θ)²",
+                  "row": 3,
+                  "col": 0,
+                  "color": "green",
+                  "span": 3
+                }
+              ],
+              "edges": [
+                {
+                  "from": "q",
+                  "to": "env",
+                  "label": "ε-greedy"
+                },
+                {
+                  "from": "env",
+                  "to": "buf",
+                  "label": "转移"
+                },
+                {
+                  "from": "buf",
+                  "to": "q",
+                  "label": "随机采样"
+                },
+                {
+                  "from": "buf",
+                  "to": "tq"
+                },
+                {
+                  "from": "tq",
+                  "to": "tgt"
+                },
+                {
+                  "from": "q",
+                  "to": "loss"
+                },
+                {
+                  "from": "tgt",
+                  "to": "loss"
+                },
+                {
+                  "from": "q",
+                  "to": "tq",
+                  "label": "每C步复制",
+                  "dashed": true
+                }
+              ],
+              "caption": "回放打破相关性，目标网络让目标稳定"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "经验回放：打破样本时序相关性，一条数据可重复用",
+                "目标网络：θ⁻ 每 C 步从 θ 复制（或软更新 τ=0.005），避免追逐移动目标",
+                "Huber 损失 + 梯度裁剪，抑制大 TD 误差"
+              ]
+            },
+            {
+              "type": "plot",
+              "title": "Huber vs MSE（x 为 TD 误差）",
+              "xmin": -3,
+              "xmax": 3,
+              "curves": [
+                {
+                  "fn": "huber",
+                  "label": "Huber"
+                },
+                {
+                  "fn": "mse_loss",
+                  "label": "MSE"
+                }
+              ],
+              "ymin": 0,
+              "ymax": 4,
+              "caption": "误差大时 Huber 线性增长，梯度有界"
+            },
+            {
+              "type": "heading",
+              "text": "改进"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "方法",
+                "解决什么"
+              ],
+              "rows": [
+                [
+                  "Double DQN",
+                  "max 带来的高估"
+                ],
+                [
+                  "Dueling",
+                  "V 与优势 A 分离"
+                ],
+                [
+                  "优先回放 PER",
+                  "按 TD 误差采样"
+                ],
+                [
+                  "Rainbow",
+                  "多种改进合一"
+                ]
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "y = r + γ·Q_θ⁻(s', argmaxₐ' Q_θ(s',a'))",
+              "explain": [
+                "Double DQN：在线网络选动作，目标网络评估",
+                "解耦选择和评估，降低最大化偏差"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "DQN 只适用离散动作；连续动作要用 DDPG/TD3/SAC 等 actor-critic 方法。“致命三角”：函数近似 + 自举 + off-policy 同时出现易发散。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "Q-learning 是 on-policy 还是 off-policy？",
+              "options": [
+                "on-policy",
+                "off-policy",
+                "都不是",
+                "取决于 ε"
+              ],
+              "answer": 1,
+              "explain": "TD 目标用 max，学的是贪心策略，与行为策略无关。"
+            },
+            {
+              "q": "DQN 中经验回放的主要作用是？",
+              "options": [
+                "打破样本相关性并提高数据利用率",
+                "减少网络参数",
+                "替代目标网络",
+                "实现连续动作"
+              ],
+              "answer": 0,
+              "explain": "连续轨迹样本高度相关，随机采样更接近 i.i.d.。"
+            },
+            {
+              "q": "Double DQN 解决的问题是？",
+              "options": [
+                "探索不足",
+                "连续动作",
+                "Q 值高估",
+                "样本相关"
+              ],
+              "answer": 2,
+              "explain": "max 对噪声估计取最大导致正偏差，解耦选择与评估缓解。"
+            },
+            {
+              "q": "目标网络的作用是？",
+              "options": [
+                "加速前向",
+                "存储经验",
+                "增加探索",
+                "让 TD 目标在一段时间内固定，稳定训练"
+              ],
+              "answer": 3,
+              "explain": "否则目标随 θ 同步变化，容易震荡发散。"
+            },
+            {
+              "q": "Dueling DQN 把 Q 分解为？",
+              "options": [
+                "V(s) + A(s,a) − mean A",
+                "π(a|s)·V(s)",
+                "r + γV",
+                "两个独立 Q"
+              ],
+              "answer": 0,
+              "explain": "减去均值保证可辨识。"
+            },
+            {
+              "q": "“致命三角”不包括？",
+              "options": [
+                "函数近似",
+                "自举",
+                "off-policy",
+                "经验回放"
+              ],
+              "answer": 3,
+              "explain": "致命三角是函数近似、自举、离策略三者。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "DQN 的两个关键技巧是什么？为什么需要？",
+              "a": "1. 经验回放：打破时序相关，满足 SGD 的近似 i.i.d.；复用数据\n2. 目标网络：TD 目标用旧参数，避免追逐移动目标\n3. 没有它们，非线性函数近似 + 自举 + off-policy 容易发散\n4. 补充：Huber 损失、帧堆叠、奖励裁剪",
+              "level": "高频"
+            },
+            {
+              "q": "为什么 Q-learning 会高估？Double DQN 怎么解决？",
+              "a": "1. E[max Q̂] ≥ max E[Q̂]，估计噪声被 max 选中放大\n2. 自举使偏差逐步传播\n3. Double DQN：在线网络 argmax 选动作，目标网络评估该动作\n4. 选与评用不同噪声，偏差减小\n5. TD3 用两个 Q 取最小值，思路相同",
+              "level": "进阶"
+            },
+            {
+              "q": "Q-learning 和 SARSA 有什么区别？",
+              "a": "1. SARSA 目标 r+γQ(s',a')，a' 是实际采样动作，on-policy\n2. Q-learning 目标用 max，off-policy\n3. 悬崖行走：Q-learning 学到最优但贴边，探索时常掉崖\n4. SARSA 把探索风险考虑进去，学到更安全的路线",
+              "level": "基础"
+            }
+          ]
+        },
+        {
+          "id": "core_pg",
+          "title": "策略梯度与 Actor-Critic",
+          "summary": "REINFORCE、基线、优势函数与 GAE",
+          "minutes": 14,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "手推公式",
+            "强化学习"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "直接优化策略"
+            },
+            {
+              "type": "text",
+              "text": "用参数化策略 π_θ(a|s) 直接最大化期望回报 J(θ)。能处理连续动作和随机策略，是 PPO、RLHF 的基础。"
+            },
+            {
+              "type": "formula",
+              "text": "∇J(θ) = E_π[ Σₜ ∇log π_θ(aₜ|sₜ) · Gₜ ]",
+              "explain": [
+                "log-derivative 技巧：∇π = π∇log π",
+                "Gₜ：从 t 开始的回报（reward-to-go）",
+                "直觉：回报高的动作提高概率，低的降低",
+                "不需要对环境动力学求导"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "REINFORCE"
+            },
+            {
+              "type": "steps",
+              "items": [
+                "用当前策略采样完整轨迹",
+                "计算每步回报 Gₜ",
+                "损失 = −Σ log π(aₜ|sₜ)·(Gₜ − b)",
+                "梯度上升更新 θ，丢弃数据（on-policy）"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "insight",
+              "text": "减去与动作无关的基线 b(s) 不改变梯度期望（因 E[∇log π]=0），但能大幅降低方差。最常用的基线是 V(s)。"
+            },
+            {
+              "type": "heading",
+              "text": "Actor-Critic"
+            },
+            {
+              "type": "diagram",
+              "title": "Actor-Critic 结构",
+              "nodes": [
+                {
+                  "id": "s",
+                  "label": "状态 s",
+                  "row": 0,
+                  "col": 1,
+                  "color": "gray",
+                  "span": 2
+                },
+                {
+                  "id": "actor",
+                  "label": "Actor π_θ",
+                  "row": 1,
+                  "col": 0,
+                  "color": "accent",
+                  "span": 2
+                },
+                {
+                  "id": "critic",
+                  "label": "Critic V_φ",
+                  "row": 1,
+                  "col": 2,
+                  "color": "blue",
+                  "span": 2
+                },
+                {
+                  "id": "env",
+                  "label": "环境",
+                  "row": 2,
+                  "col": 0,
+                  "color": "gray",
+                  "span": 2
+                },
+                {
+                  "id": "adv",
+                  "label": "优势 Â",
+                  "row": 2,
+                  "col": 2,
+                  "color": "orange",
+                  "span": 2
+                },
+                {
+                  "id": "pl",
+                  "label": "策略损失",
+                  "row": 3,
+                  "col": 0,
+                  "color": "purple",
+                  "span": 2
+                },
+                {
+                  "id": "vl",
+                  "label": "价值损失",
+                  "row": 3,
+                  "col": 2,
+                  "color": "green",
+                  "span": 2
+                }
+              ],
+              "edges": [
+                {
+                  "from": "s",
+                  "to": "actor"
+                },
+                {
+                  "from": "s",
+                  "to": "critic"
+                },
+                {
+                  "from": "actor",
+                  "to": "env",
+                  "label": "a"
+                },
+                {
+                  "from": "env",
+                  "to": "adv",
+                  "label": "r,s'"
+                },
+                {
+                  "from": "critic",
+                  "to": "adv",
+                  "label": "V(s)"
+                },
+                {
+                  "from": "adv",
+                  "to": "pl"
+                },
+                {
+                  "from": "adv",
+                  "to": "vl"
+                }
+              ],
+              "caption": "Critic 估计价值给出优势，Actor 按优势更新"
+            },
+            {
+              "type": "formula",
+              "text": "A(s,a) = Q(s,a) − V(s)，δₜ = rₜ + γV(sₜ₊₁) − V(sₜ)",
+              "explain": [
+                "A：动作比平均好多少",
+                "δₜ：TD 误差，是 A 的单步无偏估计（V 准确时）"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "GAE：权衡偏差与方差"
+            },
+            {
+              "type": "formula",
+              "text": "Â_t = Σₗ (γλ)ˡ δₜ₊ₗ",
+              "explain": [
+                "λ∈[0,1]",
+                "λ=0：Â=δₜ，低方差、高偏差",
+                "λ=1：Â=Gₜ−V(sₜ)，无偏、高方差",
+                "常用 γ=0.99、λ=0.95"
+              ]
+            },
+            {
+              "type": "bars",
+              "title": "GAE 中 δₜ₊ₗ 的权重（γλ=0.94）",
+              "items": [
+                {
+                  "label": "l=0",
+                  "value": 1.0
+                },
+                {
+                  "label": "l=1",
+                  "value": 0.94
+                },
+                {
+                  "label": "l=5",
+                  "value": 0.73
+                },
+                {
+                  "label": "l=10",
+                  "value": 0.54
+                },
+                {
+                  "label": "l=30",
+                  "value": 0.16
+                }
+              ],
+              "caption": "λ 越大，看得越远"
+            },
+            {
+              "type": "code",
+              "text": "def gae(rewards, values, dones, gamma=0.99, lam=0.95):\n    # values 比 rewards 多一个 bootstrap 值\n    adv, last = [0] * len(rewards), 0\n    for t in reversed(range(len(rewards))):\n        nonterm = 1 - dones[t]\n        delta = rewards[t] + gamma * values[t+1] * nonterm - values[t]\n        last = delta + gamma * lam * nonterm * last\n        adv[t] = last\n    returns = [a + v for a, v in zip(adv, values[:-1])]\n    return adv, returns",
+              "lang": "python"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "方法",
+                "优势估计",
+                "偏差/方差"
+              ],
+              "rows": [
+                [
+                  "REINFORCE",
+                  "Gₜ",
+                  "无偏/高"
+                ],
+                [
+                  "REINFORCE+基线",
+                  "Gₜ−V",
+                  "无偏/中"
+                ],
+                [
+                  "A2C",
+                  "TD 误差 δ",
+                  "有偏/低"
+                ],
+                [
+                  "GAE",
+                  "δ 的指数加权",
+                  "可调"
+                ]
+              ]
+            }
+          ],
+          "quiz": [
+            {
+              "q": "策略梯度中 ∇log π_θ(a|s) 来自什么技巧？",
+              "options": [
+                "重参数化",
+                "log-derivative（似然比）技巧",
+                "Bellman 方程",
+                "链式法则对环境求导"
+              ],
+              "answer": 1,
+              "explain": "∇π = π∇log π，把梯度写成期望形式，可采样估计。"
+            },
+            {
+              "q": "给策略梯度减去基线 b(s) 会？",
+              "options": [
+                "改变梯度期望",
+                "增大方差",
+                "梯度期望不变、方差降低",
+                "使算法变成 off-policy"
+              ],
+              "answer": 2,
+              "explain": "E[∇log π·b(s)] = b(s)·∇Σπ = 0。"
+            },
+            {
+              "q": "GAE 中 λ=1 时，优势估计等于？",
+              "options": [
+                "δₜ",
+                "Gₜ − V(sₜ)",
+                "0",
+                "Q(s,a)"
+              ],
+              "answer": 1,
+              "explain": "λ=1 时 TD 误差的折扣和在 V 处抵消，变成蒙特卡洛优势。"
+            },
+            {
+              "q": "REINFORCE 属于？",
+              "options": [
+                "on-policy 蒙特卡洛方法",
+                "off-policy TD 方法",
+                "基于模型的规划",
+                "价值迭代"
+              ],
+              "answer": 0,
+              "explain": "需要当前策略采样完整回合计算回报。"
+            },
+            {
+              "q": "优势函数 A(s,a) 的定义是？",
+              "options": [
+                "Q(s,a) + V(s)",
+                "r + V(s')",
+                "π(a|s)·Q(s,a)",
+                "Q(s,a) − V(s)"
+              ],
+              "answer": 3,
+              "explain": "衡量动作比该状态平均水平好多少。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "推导策略梯度定理（REINFORCE）。",
+              "a": "1. J(θ)=E_τ~π[R(τ)] = ∫p_θ(τ)R(τ)dτ\n2. ∇J = ∫p_θ∇log p_θ(τ)R(τ)dτ\n3. log p_θ(τ)=log p(s₀)+Σ[log π_θ(aₜ|sₜ)+log P(sₜ₊₁|sₜ,aₜ)]\n4. 环境项与 θ 无关，求导后消失\n5. ∇J = E[Σ∇log π(aₜ|sₜ)R(τ)]，再用因果性把 R 换成 Gₜ",
+              "level": "高频"
+            },
+            {
+              "q": "为什么要引入基线和 Critic？",
+              "a": "1. 蒙特卡洛回报方差很大，训练不稳定\n2. 基线不改变梯度期望，只降方差\n3. 用 V(s) 作基线得到优势 A=Q−V\n4. Critic 学 V，用 TD 误差估计优势，可单步更新\n5. 代价是引入偏差，GAE 用 λ 折中",
+              "level": "基础"
+            },
+            {
+              "q": "解释 GAE，λ 怎么影响偏差和方差？",
+              "a": "1. Â=Σ(γλ)ˡδₜ₊ₗ，是 k 步优势估计的指数加权平均\n2. λ→0 依赖 V 的自举，偏差大方差小\n3. λ→1 接近蒙特卡洛，无偏方差大\n4. 实践 0.9~0.97，PPO 默认 0.95\n5. 实现：倒序递推，episode 结束处截断",
+              "level": "高频"
+            },
+            {
+              "q": "on-policy 和 off-policy 的区别？各有什么代表？",
+              "a": "1. on-policy：用当前策略采的数据更新，数据用完即弃；REINFORCE、A2C、PPO\n2. off-policy：可以用其他策略/历史数据；DQN、DDPG、SAC\n3. off-policy 样本效率高，但需重要性采样或 Q 学习，稳定性难\n4. PPO 用 clip 让数据复用几个 epoch，介于两者之间",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "core_ppo",
+          "title": "PPO 近端策略优化",
+          "summary": "clip 目标、KL 约束及其在 RLHF 中的用法",
+          "minutes": 14,
+          "level": "高级",
+          "tags": [
+            "面试高频",
+            "手推公式",
+            "RLHF"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "动机"
+            },
+            {
+              "type": "text",
+              "text": "策略梯度步长难调：一步太大策略崩溃，且数据只能用一次。TRPO 用 KL 信赖域约束每步更新，但需要二阶优化。PPO 用一阶方法近似实现同样效果。"
+            },
+            {
+              "type": "formula",
+              "text": "rₜ(θ) = π_θ(aₜ|sₜ) / π_θold(aₜ|sₜ)",
+              "explain": [
+                "rₜ：新旧策略的概率比（重要性权重）",
+                "rₜ=1 表示策略没变",
+                "让旧策略采的数据可以多轮复用"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "L^CLIP = E[ min( rₜÂₜ, clip(rₜ, 1−ε, 1+ε)Âₜ ) ]",
+              "explain": [
+                "Âₜ：优势估计（GAE）",
+                "ε：裁剪范围，常取 0.2",
+                "min：取悲观下界，只限制“变好”方向的过度更新",
+                "Â>0 时 r 超过 1+ε 不再增益；Â<0 时 r 低于 1−ε 不再增益"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "PPO-clip 目标（按优势符号）",
+              "nodes": [
+                {
+                  "id": "ap",
+                  "label": "Â > 0",
+                  "row": 0,
+                  "col": 0,
+                  "color": "green",
+                  "span": 2
+                },
+                {
+                  "id": "an",
+                  "label": "Â < 0",
+                  "row": 0,
+                  "col": 2,
+                  "color": "red",
+                  "span": 2
+                },
+                {
+                  "id": "ap1",
+                  "label": "r < 1+ε：\n正常提升",
+                  "row": 1,
+                  "col": 0,
+                  "color": "blue",
+                  "span": 2
+                },
+                {
+                  "id": "an1",
+                  "label": "r > 1−ε：\n正常降低",
+                  "row": 1,
+                  "col": 2,
+                  "color": "blue",
+                  "span": 2
+                },
+                {
+                  "id": "ap2",
+                  "label": "r ≥ 1+ε：\n梯度为 0",
+                  "row": 2,
+                  "col": 0,
+                  "color": "gray",
+                  "span": 2
+                },
+                {
+                  "id": "an2",
+                  "label": "r ≤ 1−ε：\n梯度为 0",
+                  "row": 2,
+                  "col": 2,
+                  "color": "gray",
+                  "span": 2
+                }
+              ],
+              "edges": [
+                {
+                  "from": "ap",
+                  "to": "ap1"
+                },
+                {
+                  "from": "ap1",
+                  "to": "ap2"
+                },
+                {
+                  "from": "an",
+                  "to": "an1"
+                },
+                {
+                  "from": "an1",
+                  "to": "an2"
+                }
+              ],
+              "caption": "裁剪只在“有利方向走太远”时生效，坏方向仍受完整惩罚"
+            },
+            {
+              "type": "heading",
+              "text": "完整损失"
+            },
+            {
+              "type": "formula",
+              "text": "L = −L^CLIP + c₁·(V_φ(s) − Ĝ)² − c₂·H[π_θ]",
+              "explain": [
+                "c₁：价值损失系数，约 0.5",
+                "c₂：熵奖励系数，约 0.01，鼓励探索",
+                "Ĝ = Â + V_old：价值目标"
+              ]
+            },
+            {
+              "type": "steps",
+              "items": [
+                "用 π_old 采集 N 条轨迹（如 2048 步）",
+                "算 GAE 优势并标准化",
+                "对同批数据做 K 轮（3-10）minibatch 更新",
+                "π_old ← π_θ，回到第 1 步"
+              ]
+            },
+            {
+              "type": "code",
+              "text": "def ppo_loss(logp, logp_old, adv, v, ret, ent, eps=0.2):\n    ratio = (logp - logp_old).exp()\n    s1 = ratio * adv\n    s2 = ratio.clamp(1 - eps, 1 + eps) * adv\n    pg = -torch.min(s1, s2).mean()\n    vf = F.mse_loss(v, ret)\n    return pg + 0.5 * vf - 0.01 * ent.mean()",
+              "lang": "python"
+            },
+            {
+              "type": "heading",
+              "text": "RLHF 中的 PPO"
+            },
+            {
+              "type": "diagram",
+              "title": "RLHF-PPO 四个模型",
+              "nodes": [
+                {
+                  "id": "act",
+                  "label": "Actor 策略",
+                  "row": 0,
+                  "col": 0,
+                  "color": "accent"
+                },
+                {
+                  "id": "ref",
+                  "label": "Reference\n冻结 SFT",
+                  "row": 0,
+                  "col": 1,
+                  "color": "gray"
+                },
+                {
+                  "id": "rm",
+                  "label": "Reward Model",
+                  "row": 0,
+                  "col": 2,
+                  "color": "orange"
+                },
+                {
+                  "id": "cri",
+                  "label": "Critic",
+                  "row": 0,
+                  "col": 3,
+                  "color": "blue"
+                },
+                {
+                  "id": "r",
+                  "label": "r = RM − β·KL",
+                  "row": 1,
+                  "col": 0,
+                  "color": "purple",
+                  "span": 3
+                },
+                {
+                  "id": "upd",
+                  "label": "PPO 更新",
+                  "row": 2,
+                  "col": 0,
+                  "color": "green",
+                  "span": 4
+                }
+              ],
+              "edges": [
+                {
+                  "from": "act",
+                  "to": "r",
+                  "label": "生成回答"
+                },
+                {
+                  "from": "ref",
+                  "to": "r",
+                  "label": "KL"
+                },
+                {
+                  "from": "rm",
+                  "to": "r",
+                  "label": "打分"
+                },
+                {
+                  "from": "r",
+                  "to": "upd"
+                },
+                {
+                  "from": "cri",
+                  "to": "upd",
+                  "label": "V(s)"
+                }
+              ],
+              "caption": "KL 惩罚防止策略偏离 SFT 太远、钻奖励模型漏洞"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "变体",
+                "改动"
+              ],
+              "rows": [
+                [
+                  "PPO-KL",
+                  "KL 惩罚 + 自适应 β"
+                ],
+                [
+                  "GRPO",
+                  "组内相对奖励"
+                ],
+                [
+                  "DPO",
+                  "偏好直接优化，无 RL"
+                ],
+                [
+                  "RLOO",
+                  "留一均值做基线"
+                ]
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "常见坑：优势不标准化、学习率过大导致 KL 爆炸；监控 approx_kl 和 clip_fraction，KL 超阈值提前停止本轮 epoch。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "PPO 中 clip 的 ε 一般取？",
+              "options": [
+                "0.02",
+                "0.2",
+                "0.5",
+                "1.0"
+              ],
+              "answer": 1,
+              "explain": "原论文实验 0.2 效果最好，是通用默认值。"
+            },
+            {
+              "q": "当 Â>0 且 rₜ>1+ε 时，L^CLIP 对 θ 的梯度是？",
+              "options": [
+                "正常梯度",
+                "被放大",
+                "0",
+                "符号相反"
+              ],
+              "answer": 2,
+              "explain": "min 取到裁剪项，裁剪项是常数，梯度为 0。"
+            },
+            {
+              "q": "PPO 目标中取 min 的作用是？",
+              "options": [
+                "加速收敛",
+                "得到悲观下界，防止过度乐观的大步更新",
+                "鼓励探索",
+                "减少方差"
+              ],
+              "answer": 1,
+              "explain": "只限制收益方向的过度更新，坏的方向不被截断。"
+            },
+            {
+              "q": "RLHF 中加入对参考模型的 KL 惩罚，主要防止？",
+              "options": [
+                "训练太慢",
+                "显存不足",
+                "生成太短",
+                "策略偏离 SFT 并钻奖励模型漏洞"
+              ],
+              "answer": 3,
+              "explain": "reward hacking：模型找到 RM 高分但质量差的输出。"
+            },
+            {
+              "q": "GRPO 相比 PPO 去掉了什么？",
+              "options": [
+                "Critic 价值网络",
+                "策略网络",
+                "奖励模型",
+                "重要性比率"
+              ],
+              "answer": 0,
+              "explain": "用同一问题的多条回答的组内归一化奖励作优势。"
+            },
+            {
+              "q": "PPO 中熵奖励项的作用是？",
+              "options": [
+                "稳定价值估计",
+                "鼓励探索，防止策略过早确定化",
+                "减小 KL",
+                "加快采样"
+              ],
+              "answer": 1,
+              "explain": "熵越大策略越随机，系数通常 0.01 左右。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "讲一下 PPO 的目标函数，clip 为什么有效？",
+              "a": "1. 比率 r=π_θ/π_old，代理目标 rÂ\n2. L=E[min(rÂ, clip(r,1−ε,1+ε)Â)]\n3. Â>0：r 超过 1+ε 后梯度为 0，不再继续增大概率\n4. Â<0：r 低于 1−ε 后梯度为 0\n5. min 保证悲观下界，近似信赖域，能安全复用数据多轮\n6. 比 TRPO 简单，只需一阶优化",
+              "level": "高频"
+            },
+            {
+              "q": "PPO 和 TRPO 的区别？",
+              "a": "1. TRPO：最大化代理目标，约束 KL(π_old‖π)≤δ，用共轭梯度+线搜索\n2. PPO-clip：用裁剪近似约束，一阶 SGD\n3. PPO-KL：KL 作惩罚项，自适应调 β\n4. PPO 实现简单、兼容共享参数和 dropout\n5. 理论保证 TRPO 更强，实践 PPO 更常用",
+              "level": "基础"
+            },
+            {
+              "q": "RLHF 里 PPO 要哪几个模型？显存怎么优化？",
+              "a": "1. Actor（训练）、Critic（训练）、Reward Model（冻结）、Reference（冻结）\n2. 奖励 = RM 分数 − β·KL(π‖π_ref)，通常逐 token 计 KL\n3. 显存：Ref/RM 可 offload 或 LoRA 共享底座\n4. 生成阶段用 vLLM 加速\n5. GRPO 去 Critic、DPO 去 RL 进一步省资源",
+              "level": "进阶"
+            },
+            {
+              "q": "PPO 训练不稳定，你会排查哪些点？",
+              "a": "1. 优势是否标准化，GAE 截断是否正确\n2. 学习率、clip ε、epoch 数是否过大，看 approx_kl、clip_fraction\n3. 价值损失是否裁剪，奖励是否归一化\n4. 熵是否过快下降\n5. 观测归一化、梯度裁剪（0.5）\n6. RLHF 中检查 KL 系数与奖励模型过拟合",
+              "level": "进阶"
+            }
+          ]
+        },
+        {
+          "id": "core_il",
+          "title": "模仿学习与离线 RL",
+          "summary": "BC、DAgger 与离线 RL 的分布偏移问题",
+          "minutes": 12,
+          "level": "进阶",
+          "tags": [
+            "面试高频",
+            "自动驾驶",
+            "具身智能"
+          ],
+          "blocks": [
+            {
+              "type": "heading",
+              "text": "行为克隆 BC"
+            },
+            {
+              "type": "text",
+              "text": "把专家演示 (s,a) 当监督数据，直接回归 π(a|s)。自动驾驶端到端规划和机器人 VLA 的预训练本质上都是 BC。"
+            },
+            {
+              "type": "formula",
+              "text": "min_θ E_(s,a)~D_expert [ −log π_θ(a|s) ]",
+              "explain": [
+                "D_expert：专家演示数据",
+                "离散动作用交叉熵，连续动作用 MSE 或生成模型",
+                "无需奖励函数，无需与环境交互"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "复合误差"
+            },
+            {
+              "type": "text",
+              "text": "BC 训练只见过专家状态分布。执行时一个小错误让车/机器人进入没见过的状态，错误继续放大。误差随时间步 T 呈 O(T²) 增长。"
+            },
+            {
+              "type": "bars",
+              "title": "最坏情况累计误差（单步误差 ε）",
+              "items": [
+                {
+                  "label": "监督学习",
+                  "value": 1
+                },
+                {
+                  "label": "DAgger O(Tε)",
+                  "value": 10
+                },
+                {
+                  "label": "BC O(T²ε)",
+                  "value": 100
+                }
+              ],
+              "unit": "相对量(T=10)",
+              "caption": "BC 的复合误差随时域平方增长"
+            },
+            {
+              "type": "heading",
+              "text": "DAgger"
+            },
+            {
+              "type": "diagram",
+              "title": "DAgger 迭代",
+              "nodes": [
+                {
+                  "id": "d",
+                  "label": "数据集 D",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "train",
+                  "label": "训练 πᵢ",
+                  "row": 0,
+                  "col": 1,
+                  "color": "accent"
+                },
+                {
+                  "id": "run",
+                  "label": "用 πᵢ 执行",
+                  "row": 0,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "label",
+                  "label": "专家标注\n访问的状态",
+                  "row": 1,
+                  "col": 2,
+                  "color": "orange"
+                },
+                {
+                  "id": "agg",
+                  "label": "D ← D ∪ 新数据",
+                  "row": 1,
+                  "col": 0,
+                  "color": "green",
+                  "span": 2
+                }
+              ],
+              "edges": [
+                {
+                  "from": "d",
+                  "to": "train"
+                },
+                {
+                  "from": "train",
+                  "to": "run"
+                },
+                {
+                  "from": "run",
+                  "to": "label"
+                },
+                {
+                  "from": "label",
+                  "to": "agg"
+                },
+                {
+                  "from": "agg",
+                  "to": "train",
+                  "label": "重复",
+                  "dashed": true
+                }
+              ],
+              "caption": "让训练分布逐步覆盖策略自己会访问的状态"
+            },
+            {
+              "type": "heading",
+              "text": "离线 RL"
+            },
+            {
+              "type": "text",
+              "text": "只用固定数据集学策略，不与环境交互。难点是分布偏移：Q 网络对数据外动作的估计会被 max 选中并高估。"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "方法",
+                "思路"
+              ],
+              "rows": [
+                [
+                  "BCQ",
+                  "约束动作接近数据"
+                ],
+                [
+                  "CQL",
+                  "压低 OOD 动作 Q 值"
+                ],
+                [
+                  "IQL",
+                  "期望分位回归，不查 OOD"
+                ],
+                [
+                  "TD3+BC",
+                  "TD3 损失加 BC 项"
+                ]
+              ]
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "在线 RL：交互采样，安全和成本高",
+                "离线 RL：利用历史日志（驾驶数据、机器人遥操作），能超越数据中的平均行为",
+                "BC：简单稳定，上限受专家质量限制",
+                "常见做法：BC 预训练 → 离线 RL 或闭环仿真微调"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "自动驾驶常问：开环指标好、闭环差，原因是 BC 的协变量偏移和因果混淆（如从自车历史速度“偷看”答案）；对策有 DAgger、数据增强扰动、闭环仿真训练。"
+            },
+            {
+              "type": "tip",
+              "kind": "insight",
+              "text": "多模态动作（左绕/右绕）用 MSE 会学到平均值。Diffusion Policy、flow matching 动作头或离散化+分类可以保留多峰。"
+            }
+          ],
+          "quiz": [
+            {
+              "q": "行为克隆的主要问题是？",
+              "options": [
+                "需要奖励函数",
+                "必须在线交互",
+                "复合误差/协变量偏移",
+                "无法用神经网络"
+              ],
+              "answer": 2,
+              "explain": "训练状态分布与执行时分布不一致，误差累积。"
+            },
+            {
+              "q": "DAgger 解决复合误差的方法是？",
+              "options": [
+                "加大网络",
+                "在策略访问的状态上请专家标注并聚合数据",
+                "加奖励塑形",
+                "使用目标网络"
+              ],
+              "answer": 1,
+              "explain": "训练分布对齐策略自身的状态分布。"
+            },
+            {
+              "q": "BC 的最坏累计误差随时域 T 的量级是？",
+              "options": [
+                "O(T²)",
+                "O(T)",
+                "O(1)",
+                "O(log T)"
+              ],
+              "answer": 0,
+              "explain": "Ross & Bagnell 分析：BC 为 O(T²ε)，DAgger 为 O(Tε)。"
+            },
+            {
+              "q": "离线 RL 的核心挑战是？",
+              "options": [
+                "奖励稀疏",
+                "网络太小",
+                "探索太多",
+                "数据外动作的 Q 值高估"
+              ],
+              "answer": 3,
+              "explain": "无法交互纠正，max 会选中被高估的 OOD 动作。"
+            },
+            {
+              "q": "CQL 的核心思想是？",
+              "options": [
+                "压低数据外动作的 Q 值，得到保守估计",
+                "增加探索",
+                "直接复制专家",
+                "去掉 Critic"
+              ],
+              "answer": 0,
+              "explain": "在损失中对所有动作 Q 做 logsumexp 惩罚，同时抬高数据内动作。"
+            }
+          ],
+          "interview": [
+            {
+              "q": "行为克隆为什么会有复合误差？怎么缓解？",
+              "a": "1. 训练只见专家分布，测试时策略自身误差导致状态偏移\n2. 偏移后进入未见状态，误差继续增大，O(T²)\n3. DAgger：在线收集策略状态并让专家标注\n4. 数据增强：注入扰动并标注恢复动作（如 ChauffeurNet）\n5. 闭环仿真训练、加 RL 微调",
+              "level": "高频"
+            },
+            {
+              "q": "离线 RL 和行为克隆有什么区别？什么时候用离线 RL？",
+              "a": "1. BC 只模仿，不利用奖励，上限是数据平均质量\n2. 离线 RL 利用奖励，可从次优数据拼接出更好的策略\n3. 离线 RL 要处理 OOD 高估：CQL、IQL、BCQ\n4. 数据质量高且同质时 BC 往往足够\n5. 数据混杂、有奖励信号时用离线 RL",
+              "level": "基础"
+            },
+            {
+              "q": "端到端自动驾驶模型开环指标好但闭环差，可能原因？",
+              "a": "1. 协变量偏移：开环不会累积误差\n2. 因果混淆：利用自车历史状态等捷径特征\n3. 多模态平均：MSE 回归出不合理轨迹\n4. 开环指标（L2）与安全性不一致\n5. 对策：去掉 ego 状态捷径、生成式规划头、闭环仿真评测与训练",
+              "level": "进阶"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

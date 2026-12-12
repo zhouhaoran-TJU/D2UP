@@ -1,0 +1,8 @@
+{
+  "versionCode": 1,
+  "versionName": "1.0-beta",
+  "apkUrl": "https://github.com/zhouhaoran-TJU/D2UP/raw/main/dist/D2UP-beta.apk",
+  "apkSize": 321989,
+  "sha256": "444c7f63b687b6ace39e7ee38f233c7aae46ddd795b52f7abc19577fe520d975",
+  "notes": "首个版本：基础知识、核心算法、大模型、端到端自动驾驶、具身智能五个方向，77 课图文内容，399 道选择题，237 道面试问答，支持错题本和每日打卡。"
+}
