@@ -85,6 +85,7 @@ final class Store {
                 .putInt("answers_" + day, todayAnswers() + 1)
                 .apply();
         toggle(WRONG, ref, !correct);
+        markSeen(ref);
     }
 
     int answered() {
@@ -140,7 +141,39 @@ final class Store {
     }
 
     boolean canCheckIn() {
-        return todayLessons() >= 1 || todayAnswers() >= CHECKIN_MIN_ANSWERS;
+        return todayLessons() >= 1 || todayReviews() >= 1 || todayAnswers() >= CHECKIN_MIN_ANSWERS;
+    }
+
+    // ---- 每日推荐 ----
+    /** 今天给这个方向推荐的课；同一天同一方向固定不变。 */
+    String recommendation(String trackId) {
+        return prefs.getString("rec_" + Streaks.today() + "_" + trackId, "");
+    }
+
+    void setRecommendation(String trackId, String lessonId) {
+        prefs.edit().putString("rec_" + Streaks.today() + "_" + trackId, lessonId).apply();
+    }
+
+    // ---- 复习 ----
+    /** 题目最近一次作答的日期（天数），没答过返回 Long.MIN_VALUE。 */
+    long lastSeenDay(String ref) {
+        return prefs.getLong("seen_" + ref, Long.MIN_VALUE);
+    }
+
+    void markSeen(String ref) {
+        prefs.edit().putLong("seen_" + ref, Streaks.dayNumber(Streaks.today())).apply();
+    }
+
+    int todayReviews() {
+        return prefs.getInt("reviews_" + Streaks.today(), 0);
+    }
+
+    void recordReview() {
+        prefs.edit().putInt("reviews_" + Streaks.today(), todayReviews() + 1).apply();
+    }
+
+    void resetOnboarding() {
+        prefs.edit().putBoolean("onboarded", false).apply();
     }
 
     Set<String> checkins() {

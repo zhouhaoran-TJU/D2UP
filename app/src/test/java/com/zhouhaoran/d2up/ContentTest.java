@@ -47,6 +47,7 @@ public class ContentTest {
                 lessons++;
                 assertNotNull(content.lessonByRef(Content.ref(lesson, 0)));
                 assertFalse(lesson.id + " has no quiz", lesson.quiz.isEmpty());
+                assertFalse(lesson.id + " has no keypoints", lesson.keypoints.isEmpty());
                 JSONArray blocks = lesson.blocks;
                 for (int i = 0; i < blocks.length(); i++) {
                     JSONObject block = blocks.getJSONObject(i);

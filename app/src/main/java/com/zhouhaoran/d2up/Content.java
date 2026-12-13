@@ -43,6 +43,7 @@ public final class Content {
         public int minutes;
         public String level;
         public final List<String> tags = new ArrayList<>();
+        public final List<String> keypoints = new ArrayList<>();
         public JSONArray blocks;
         public final List<Quiz> quiz = new ArrayList<>();
         public final List<Interview> interview = new ArrayList<>();
@@ -154,6 +155,7 @@ public final class Content {
         lesson.minutes = json.optInt("minutes", 5);
         lesson.level = json.optString("level", "入门");
         addStrings(json.optJSONArray("tags"), lesson.tags);
+        addStrings(json.optJSONArray("keypoints"), lesson.keypoints);
         lesson.blocks = json.optJSONArray("blocks");
         if (lesson.blocks == null) {
             lesson.blocks = new JSONArray();

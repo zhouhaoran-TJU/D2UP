@@ -11,3 +11,4 @@ release-signing.properties
 *.jks
 *.iml
 .idea/
+__pycache__/

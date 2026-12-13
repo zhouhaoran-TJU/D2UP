@@ -7,7 +7,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 /** 单课学习页：图文内容 + 完成标记 + 测验 / 面试入口。 */
 public final class LessonActivity extends BaseActivity {
@@ -47,29 +46,29 @@ public final class LessonActivity extends BaseActivity {
         summary.setPadding(dp(14), dp(10), dp(14), dp(10));
         body.addView(summary, Ui.matchWrap(this, 12));
 
+        if (!lesson.keypoints.isEmpty()) {
+            TextView preview = Ui.text(this, "本课你将学到：" + android.text.TextUtils.join("；", lesson.keypoints), 12.5f, Ui.SUB, false);
+            preview.setMaxLines(3);
+            preview.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            body.addView(preview, Ui.matchWrap(this, 8));
+        }
+
         new BlockRenderer(this, accent).renderAll(body, lesson.blocks);
 
-        doneButton = Ui.button(this, "", accent, 0xFFFFFFFF);
-        doneButton.setOnClickListener(v -> {
-            if (!store.isDone(lesson.id)) {
-                store.markDone(lesson.id);
-                Toast.makeText(this, store.checkedInToday() ? "已完成本课" : "已完成本课，可以去打卡了",
-                        Toast.LENGTH_SHORT).show();
-                refresh();
-            }
-        });
-        body.addView(doneButton, Ui.matchWrap(this, 28));
+        if (!lesson.keypoints.isEmpty()) {
+            body.addView(QuizActivity.keypoints(this, lesson.keypoints, accent), Ui.matchWrap(this, 28));
+        }
 
-        LinearLayout entries = Ui.horizontal(this);
-        quizEntry = entry("课后测验", lesson.quiz.size() + " 道选择题", accent,
-                () -> startActivity(QuizActivity.lesson(this, lesson.id)));
-        entries.addView(quizEntry, Ui.weight(1));
-        TextView iv = entry("面试问答", lesson.interview.size() + " 道问答", 0xFF7C5CFF,
+        quizEntry = Ui.text(this, "", 12.5f, Ui.SUB, false);
+        quizEntry.setGravity(Gravity.CENTER);
+        body.addView(quizEntry, Ui.matchWrap(this, 20));
+        doneButton = Ui.button(this, "", accent, 0xFFFFFFFF);
+        doneButton.setOnClickListener(v -> startActivity(QuizActivity.lesson(this, lesson.id)));
+        body.addView(doneButton, Ui.matchWrap(this, 8));
+
+        TextView iv = entry("面试问答练习", lesson.interview.size() + " 道开放题，练习口述表达", 0xFF7C5CFF,
                 () -> startActivity(InterviewActivity.lesson(this, lesson.id)));
-        LinearLayout.LayoutParams ip = Ui.weight(1);
-        ip.leftMargin = dp(10);
-        entries.addView(iv, ip);
-        body.addView(entries, Ui.matchWrap(this, 12));
+        body.addView(iv, Ui.matchWrap(this, 10));
 
         LinearLayout nav = Ui.horizontal(this);
         Content.Lesson prev = lesson.index > 0 ? lesson.track.lessons.get(lesson.index - 1) : null;
@@ -93,12 +92,13 @@ public final class LessonActivity extends BaseActivity {
 
     private void refresh() {
         boolean done = store.isDone(lesson.id);
-        doneButton.setText(done ? "✓ 已学完本课" : "学完了，标记完成");
+        int best = store.bestScore(lesson.id);
+        doneButton.setText(done ? "重新考试（" + lesson.quiz.size() + " 题）" : "学完了，开始课后考试");
         Ui.clickable(doneButton, done ? Ui.light(accent, 0.85f) : accent, 12);
         doneButton.setTextColor(done ? Ui.dark(accent, 0.2f) : 0xFFFFFFFF);
-        int best = store.bestScore(lesson.id);
-        quizEntry.setText(entryText("课后测验", best >= 0 ? "最佳 " + best + "% · " + lesson.quiz.size() + " 题"
-                : lesson.quiz.size() + " 道选择题"));
+        quizEntry.setText(done ? "✓ 已完成本课 · 考试最佳 " + Math.max(best, 0) + "%"
+                : "考完 " + lesson.quiz.size() + " 道题即完成本课，题目都来自上面的内容");
+        quizEntry.setTextColor(done ? Ui.GREEN : Ui.SUB);
     }
 
     private CharSequence entryText(String title, String subtitle) {

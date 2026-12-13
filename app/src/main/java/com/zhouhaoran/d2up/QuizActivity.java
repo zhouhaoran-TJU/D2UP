@@ -32,6 +32,10 @@ public final class QuizActivity extends BaseActivity {
                 .putExtra(COUNT, count);
     }
 
+    static Intent review(Context context, int count) {
+        return new Intent(context, QuizActivity.class).putExtra(MODE, "review").putExtra(COUNT, count);
+    }
+
     static Intent wrong(Context context) {
         return new Intent(context, QuizActivity.class).putExtra(MODE, "wrong");
     }
@@ -64,8 +68,10 @@ public final class QuizActivity extends BaseActivity {
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
         if (refs.isEmpty()) {
-            body.addView(emptyState("wrong".equals(mode) ? "错题本是空的" : "暂无题目",
-                    "wrong".equals(mode) ? "答错的题会自动收录到这里" : "换个方向试试"));
+            String emptyTitle = "wrong".equals(mode) ? "错题本是空的" : "review".equals(mode) ? "还没有学完的课" : "暂无题目";
+            String emptyHint = "wrong".equals(mode) ? "答错的题会自动收录到这里"
+                    : "review".equals(mode) ? "先学完一课并通过课后考试，再来复习" : "换个方向试试";
+            body.addView(emptyState(emptyTitle, emptyHint));
             return;
         }
         showQuestion();
@@ -75,12 +81,23 @@ public final class QuizActivity extends BaseActivity {
         refs.clear();
         if ("lesson".equals(mode)) {
             Content.Lesson lesson = content.lessonById.get(getIntent().getStringExtra(LESSON));
-            title = lesson == null ? "课后测验" : lesson.title;
+            title = lesson == null ? "课后考试" : "课后考试 · " + lesson.title;
             if (lesson != null) {
                 for (int i = 0; i < lesson.quiz.size(); i++) {
                     refs.add(Content.ref(lesson, i));
                 }
             }
+        } else if ("review".equals(mode)) {
+            title = "复习考试";
+            List<Content.Lesson> learned = new ArrayList<>();
+            java.util.Set<String> done = store.doneLessons();
+            for (Content.Lesson lesson : content.allLessons()) {
+                if (done.contains(lesson.id)) {
+                    learned.add(lesson);
+                }
+            }
+            refs.addAll(Planner.reviewRefs(learned, store.wrong(), store::lastSeenDay,
+                    getIntent().getIntExtra(COUNT, 10), new Random()));
         } else if ("wrong".equals(mode)) {
             title = "错题本";
             for (String ref : store.wrong()) {
@@ -200,8 +217,15 @@ public final class QuizActivity extends BaseActivity {
         body.removeAllViews();
         scroll.scrollTo(0, 0);
         int percent = Math.round(correctCount * 100f / refs.size());
-        if ("lesson".equals(mode)) {
-            store.recordQuizScore(getIntent().getStringExtra(LESSON), percent);
+        Content.Lesson examLesson = "lesson".equals(mode)
+                ? content.lessonById.get(getIntent().getStringExtra(LESSON)) : null;
+        boolean firstFinish = false;
+        if (examLesson != null) {
+            firstFinish = !store.isDone(examLesson.id);
+            store.recordQuizScore(examLesson.id, percent);
+            store.markDone(examLesson.id);
+        } else if ("review".equals(mode)) {
+            store.recordReview();
         }
         int color = percent >= 80 ? Ui.GREEN : percent >= 60 ? 0xFFF59E0B : Ui.RED;
         LinearLayout card = Ui.card(this);
@@ -214,7 +238,24 @@ public final class QuizActivity extends BaseActivity {
         if (!store.checkedInToday() && store.canCheckIn()) {
             card.addView(Ui.text(this, "今日打卡已解锁，回首页打卡吧", 13, 0xFFEA580C, true), Ui.matchWrap(this, 10));
         }
+        if (firstFinish) {
+            card.addView(Ui.text(this, "本课已完成，已计入学习进度", 13, Ui.GREEN, true), Ui.matchWrap(this, 6));
+        }
         body.addView(card, Ui.matchWrap(this, 24));
+
+        if (examLesson != null && !examLesson.keypoints.isEmpty()) {
+            int accent = Ui.color(examLesson.track.color, 0xFF4F7CFF);
+            body.addView(keypointsCard(examLesson.keypoints, accent), Ui.matchWrap(this, 12));
+        }
+        if (examLesson != null && percent < 60) {
+            TextView reread = Ui.button(this, "回看课程，再考一次", 0xFFFFEDD5, 0xFFC2410C);
+            reread.setOnClickListener(v -> {
+                startActivity(new Intent(this, LessonActivity.class)
+                        .putExtra(LessonActivity.EXTRA_LESSON, examLesson.id));
+                finish();
+            });
+            body.addView(reread, Ui.matchWrap(this, 12));
+        }
 
         if (!missed.isEmpty()) {
             body.addView(Ui.text(this, "本次错题（已加入错题本）", 13, Ui.SUB, true), Ui.matchWrap(this, 20));
@@ -230,7 +271,7 @@ public final class QuizActivity extends BaseActivity {
             }
         }
 
-        TextView again = Ui.button(this, "再练一次", Ui.color("#4F7CFF", 0), 0xFFFFFFFF);
+        TextView again = Ui.button(this, "review".equals(mode) ? "再抽一组" : "再考一次", Ui.color("#4F7CFF", 0), 0xFFFFFFFF);
         again.setOnClickListener(v -> {
             position = 0;
             correctCount = 0;
@@ -246,5 +287,24 @@ public final class QuizActivity extends BaseActivity {
         TextView back = Ui.button(this, "返回", 0xFFE9ECF2, Ui.TEXT);
         back.setOnClickListener(v -> finish());
         body.addView(back, Ui.matchWrap(this, 10));
+    }
+
+    /** 本课要点卡片，课程页和考试结果页共用。 */
+    View keypointsCard(List<String> keypoints, int accent) {
+        return keypoints(this, keypoints, accent);
+    }
+
+    static View keypoints(Context context, List<String> keypoints, int accent) {
+        LinearLayout box = Ui.vertical(context);
+        box.setBackground(Ui.round(context, Ui.light(accent, 0.9f), 14));
+        int pad = Ui.dp(context, 14);
+        box.setPadding(pad, pad, pad, pad);
+        box.addView(Ui.text(context, "本课要点", 14, Ui.dark(accent, 0.3f), true));
+        for (int i = 0; i < keypoints.size(); i++) {
+            TextView item = Ui.text(context, Ui.rich((i + 1) + ". " + keypoints.get(i), accent), 14,
+                    0xFF2B3040, false);
+            box.addView(item, Ui.matchWrap(context, 6));
+        }
+        return box;
     }
 }

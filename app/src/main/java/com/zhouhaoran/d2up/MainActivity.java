@@ -20,7 +20,7 @@ import java.util.Set;
 
 /** 首页：学习 / 刷题 / 打卡 三个页签。 */
 public final class MainActivity extends BaseActivity {
-    private static final String[] TABS = {"学习", "刷题", "打卡"};
+    private static final String[] TABS = {"学习", "考试", "打卡"};
     private FrameLayout page;
     private LinearLayout nav;
     private int tab = 0;
@@ -216,7 +216,8 @@ public final class MainActivity extends BaseActivity {
         header.addView(streak);
         body.addView(header);
 
-        body.addView(checkinCard(accent, true), Ui.matchWrap(this, 14));
+        body.addView(todayCard(track, accent), Ui.matchWrap(this, 14));
+        body.addView(checkinCard(accent, true), Ui.matchWrap(this, 12));
         body.addView(sectionTitle("选择方向"), Ui.matchWrap(this, 20));
         body.addView(trackChips(), Ui.matchWrap(this, 8));
         body.addView(hero(track, accent), Ui.matchWrap(this, 12));
@@ -249,6 +250,88 @@ public final class MainActivity extends BaseActivity {
             }
             body.addView(list, Ui.matchWrap(this, 8));
         }
+    }
+
+    /** 今天给当前方向推荐的课，同一天固定。 */
+    private Content.Lesson todayLesson(Content.Track track) {
+        Content.Lesson rec = content.lessonById.get(store.recommendation(track.id));
+        if (rec == null || rec.track != track) {
+            rec = Planner.recommend(track, store.doneLessons(), store.lastLesson(track.id), store::bestScore);
+            if (rec != null) {
+                store.setRecommendation(track.id, rec.id);
+            }
+        }
+        return rec;
+    }
+
+    private int learnedCount() {
+        return store.doneLessons().size();
+    }
+
+    private View todayCard(Content.Track track, int accent) {
+        Content.Lesson rec = todayLesson(track);
+        LinearLayout card = Ui.card(this);
+        if (rec == null) {
+            card.addView(Ui.text(this, "这个方向还没有课程", 15, Ui.SUB, false));
+            return card;
+        }
+        boolean studied = store.isDone(rec.id);
+        boolean reviewed = store.todayReviews() > 0;
+        boolean checked = store.checkedInToday();
+        LinearLayout head = Ui.horizontal(this);
+        head.addView(Ui.text(this, "今日推荐 · " + track.title, 12, accent, true), Ui.weight(1));
+        head.addView(Ui.text(this, "约 " + rec.minutes + " 分钟", 12, Ui.HINT, false));
+        card.addView(head);
+        TextView title = Ui.text(this, rec.title, 20, Ui.TEXT, true);
+        card.addView(title, Ui.matchWrap(this, 6));
+        card.addView(Ui.text(this, rec.summary, 13, Ui.SUB, false), Ui.matchWrap(this, 2));
+        for (int i = 0; i < Math.min(3, rec.keypoints.size()); i++) {
+            TextView kp = Ui.text(this, "· " + rec.keypoints.get(i), 12.5f, 0xFF454B59, false);
+            kp.setMaxLines(1);
+            kp.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            card.addView(kp, Ui.matchWrap(this, i == 0 ? 8 : 2));
+        }
+
+        LinearLayout steps = Ui.horizontal(this);
+        steps.addView(step("1", "学习+考试", studied, accent), Ui.weight(1));
+        steps.addView(step("2", "复习考试", reviewed, accent), Ui.weight(1));
+        steps.addView(step("3", "打卡", checked, accent), Ui.weight(1));
+        card.addView(steps, Ui.matchWrap(this, 14));
+
+        TextView go;
+        if (!studied) {
+            go = Ui.button(this, rec.id.equals(store.lastLesson(track.id)) ? "继续学习" : "开始学习", accent, 0xFFFFFFFF);
+            go.setOnClickListener(v -> openLesson(rec));
+        } else if (!reviewed && learnedCount() > 0) {
+            go = Ui.button(this, "开始复习考试（10 题）", accent, 0xFFFFFFFF);
+            go.setOnClickListener(v -> startActivity(QuizActivity.review(this, 10)));
+        } else {
+            Content.Lesson next = nextLesson(track, store.doneLessons());
+            go = Ui.button(this, next == null ? "再来一组复习" : "今日任务完成 · 再学一课", Ui.light(accent, 0.86f),
+                    Ui.dark(accent, 0.25f));
+            go.setOnClickListener(v -> {
+                if (next == null) {
+                    startActivity(QuizActivity.review(this, 10));
+                } else {
+                    openLesson(next);
+                }
+            });
+        }
+        card.addView(go, Ui.matchWrap(this, 14));
+        return card;
+    }
+
+    private View step(String number, String label, boolean done, int accent) {
+        LinearLayout box = Ui.horizontal(this);
+        box.setGravity(Gravity.CENTER);
+        TextView dot = Ui.text(this, done ? "✓" : number, 11, done ? 0xFFFFFFFF : accent, true);
+        dot.setGravity(Gravity.CENTER);
+        dot.setBackground(done ? Ui.round(this, accent, 10) : Ui.stroke(this, Ui.CARD, accent, 10));
+        box.addView(dot, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        TextView t = Ui.text(this, label, 12, done ? accent : Ui.SUB, done);
+        t.setPadding(dp(5), 0, 0, 0);
+        box.addView(t);
+        return box;
     }
 
     private String greeting() {
@@ -435,7 +518,8 @@ public final class MainActivity extends BaseActivity {
         LinearLayout text = Ui.vertical(this);
         boolean checked = store.checkedInToday();
         text.addView(Ui.text(this, checked ? "今日已打卡 ✓" : "今日打卡", 16, checked ? Ui.GREEN : Ui.TEXT, true));
-        String detail = "今天学完 " + store.todayLessons() + " 课 · 答题 " + store.todayAnswers() + " 道";
+        String detail = "今天学完 " + store.todayLessons() + " 课 · 复习 " + store.todayReviews() + " 次 · 答题 "
+                + store.todayAnswers() + " 道";
         text.addView(Ui.text(this, detail, 12.5f, Ui.SUB, false), Ui.matchWrap(this, 2));
         top.addView(text, Ui.weight(1));
         if (!checked) {
@@ -449,7 +533,7 @@ public final class MainActivity extends BaseActivity {
                     Toast.makeText(this, "打卡成功！已连续 " + store.streak() + " 天", Toast.LENGTH_SHORT).show();
                     render(true);
                 } else {
-                    Toast.makeText(this, "学完 1 课或答 " + Store.CHECKIN_MIN_ANSWERS + " 道题后可打卡",
+                    Toast.makeText(this, "完成一次课后考试或复习考试后可打卡",
                             Toast.LENGTH_SHORT).show();
                 }
             });
@@ -457,7 +541,7 @@ public final class MainActivity extends BaseActivity {
         }
         card.addView(top);
         if (!checked && !store.canCheckIn()) {
-            card.addView(Ui.text(this, "学完 1 课，或答 " + Store.CHECKIN_MIN_ANSWERS + " 道题，即可解锁今日打卡",
+            card.addView(Ui.text(this, "完成今日推荐的考试、做一次复习考试，或答 " + Store.CHECKIN_MIN_ANSWERS + " 道题，即可打卡",
                     12, Ui.HINT, false), Ui.matchWrap(this, 6));
         }
         if (compact) {
@@ -507,8 +591,8 @@ public final class MainActivity extends BaseActivity {
     private void buildPractice(LinearLayout body) {
         Content.Track track = selected();
         int accent = accent();
-        body.addView(Ui.text(this, "刷题", 26, Ui.TEXT, true));
-        body.addView(Ui.text(this, "选择题巩固概念，面试卡练表达", 13, Ui.SUB, false));
+        body.addView(Ui.text(this, "考试", 26, Ui.TEXT, true));
+        body.addView(Ui.text(this, "学完就考，定期复习，把知识记牢", 13, Ui.SUB, false));
         body.addView(trackChips(), Ui.matchWrap(this, 14));
 
         LinearLayout stats = Ui.card(this);
@@ -522,7 +606,17 @@ public final class MainActivity extends BaseActivity {
         stats.addView(row);
         body.addView(stats, Ui.matchWrap(this, 14));
 
-        body.addView(sectionTitle("选择题 · " + track.title), Ui.matchWrap(this, 20));
+        body.addView(sectionTitle("复习考试"), Ui.matchWrap(this, 20));
+        int learned = learnedCount();
+        body.addView(actionCard("复习考试 · 10 题", learned == 0 ? "学完第一课后开放"
+                : "从已学的 " + learned + " 课里抽题，错题和久未复习的优先", 0xFF16A34A,
+                () -> startActivity(QuizActivity.review(this, 10))), Ui.matchWrap(this, 8));
+        if (learned >= 3) {
+            body.addView(actionCard("综合复习 · 20 题", "覆盖更多已学内容，适合周末回顾", 0xFF0D9488,
+                    () -> startActivity(QuizActivity.review(this, 20))), Ui.matchWrap(this, 8));
+        }
+
+        body.addView(sectionTitle("自由练习 · " + track.title), Ui.matchWrap(this, 20));
         body.addView(actionCard("随机 10 题", "从「" + track.title + "」全部 " + countQuiz(track) + " 道题中抽取",
                 accent, () -> startActivity(QuizActivity.random(this, track.id, 10))), Ui.matchWrap(this, 8));
         body.addView(actionCard("全方向混合 20 题", "五个方向一起练，模拟综合笔试", 0xFF0EA5E9,
@@ -536,14 +630,16 @@ public final class MainActivity extends BaseActivity {
         body.addView(actionCard("高频面试题 · 全方向", "汇总所有标记为「高频」的问题", 0xFFF59E0B,
                 () -> startActivity(InterviewActivity.hot(this))), Ui.matchWrap(this, 8));
 
-        body.addView(sectionTitle("按课程练习"), Ui.matchWrap(this, 20));
+        body.addView(sectionTitle("课后考试 · 按课程"), Ui.matchWrap(this, 20));
         LinearLayout list = Ui.vertical(this);
         list.setBackground(Ui.round(this, Ui.CARD, 16));
         for (Content.Lesson lesson : track.lessons) {
             LinearLayout item = Ui.horizontal(this);
             item.setPadding(dp(14), dp(12), dp(14), dp(12));
             Ui.clickable(item, Ui.CARD, 16);
-            item.addView(Ui.text(this, lesson.title, 14, Ui.TEXT, false), Ui.weight(1));
+            boolean done = store.isDone(lesson.id);
+            item.addView(Ui.text(this, (done ? "✓ " : "") + lesson.title, 14, done ? Ui.TEXT : Ui.SUB, false),
+                    Ui.weight(1));
             int best = store.bestScore(lesson.id);
             item.addView(Ui.text(this, best >= 0 ? best + "%" : lesson.quiz.size() + " 题", 12,
                     best >= 80 ? Ui.GREEN : Ui.HINT, false));
@@ -651,7 +747,7 @@ public final class MainActivity extends BaseActivity {
         reselect.setPadding(0, dp(10), 0, dp(4));
         reselect.setClickable(true);
         reselect.setOnClickListener(v -> {
-            getSharedPreferences("d2up", MODE_PRIVATE).edit().putBoolean("onboarded", false).apply();
+            store.resetOnboarding();
             render(false);
         });
         about.addView(reselect);

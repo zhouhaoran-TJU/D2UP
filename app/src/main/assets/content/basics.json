@@ -49,14 +49,21 @@
             "面试高频",
             "数学基础"
           ],
+          "keypoints": [
+            "y=Ax 是 A 的列按 x 分量加权求和，矩阵相乘即变换复合",
+            "实对称矩阵可正交对角化 A=QΛQᵀ，PCA 取协方差的主方向",
+            "任意矩阵都有 SVD：旋转→缩放→旋转，秩=非零奇异值个数",
+            "截断 SVD 是最优低秩近似；LoRA 参数从 d² 降到 2dr",
+            "条件数 σ_max/σ_min 越大越不稳，避免显式求逆"
+          ],
           "blocks": [
             {
               "type": "heading",
-              "text": "矩阵乘法的几何意义"
+              "text": "为什么：深度学习就是矩阵运算"
             },
             {
               "type": "text",
-              "text": "y=Ax 把向量 x 变换到新空间：A 的每一列是一个基向量变换后的位置，y 是这些列按 x 的分量加权求和。"
+              "text": "全连接层、卷积（im2col 后）、注意力的 QKᵀ 和输出投影，本质都是矩阵乘。反向传播里的梯度也是矩阵乘：∂L/∂x = Wᵀ·∂L/∂y。看懂矩阵的几何意义和分解，才能回答这些问题：LoRA 为什么能省参数、PCA 在找什么、初始化为什么要控制尺度、训练为什么会数值不稳。"
             },
             {
               "type": "bullets",
@@ -66,6 +73,14 @@
                 "神经网络一层 σ(Wx+b)：线性变换 + 平移 + 非线性",
                 "(m×k)·(k×n) 需要 m·k·n 次乘加"
               ]
+            },
+            {
+              "type": "heading",
+              "text": "核心原理：线性变换的几何直觉"
+            },
+            {
+              "type": "text",
+              "text": "y=Ax 把向量 x 变换到新空间：A 的每一列是一个基向量变换后的位置，y 是这些列按 x 的分量加权求和。"
             },
             {
               "type": "diagram",
@@ -141,8 +156,82 @@
               "caption": "W 负责旋转/缩放/投影，σ 负责弯曲空间"
             },
             {
+              "type": "diagram",
+              "title": "SVD 的几何分解：y = UΣVᵀx",
+              "nodes": [
+                {
+                  "id": "x",
+                  "label": "输入 x\n单位圆",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "vt",
+                  "label": "Vᵀ 旋转\n对齐主轴",
+                  "row": 0,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "s",
+                  "label": "Σ 缩放\n圆→椭圆",
+                  "row": 0,
+                  "col": 2,
+                  "color": "orange"
+                },
+                {
+                  "id": "u",
+                  "label": "U 旋转\n放到输出空间",
+                  "row": 0,
+                  "col": 3,
+                  "color": "blue"
+                },
+                {
+                  "id": "y",
+                  "label": "输出 y=Ax\n椭圆",
+                  "row": 1,
+                  "col": 3,
+                  "color": "green"
+                },
+                {
+                  "id": "lr",
+                  "label": "丢掉小 σᵢ\n= 低秩近似",
+                  "row": 1,
+                  "col": 1,
+                  "span": 2,
+                  "color": "accent"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "x",
+                  "to": "vt"
+                },
+                {
+                  "from": "vt",
+                  "to": "s"
+                },
+                {
+                  "from": "s",
+                  "to": "u"
+                },
+                {
+                  "from": "u",
+                  "to": "y"
+                },
+                {
+                  "from": "s",
+                  "to": "lr",
+                  "label": "截断",
+                  "dashed": true
+                }
+              ],
+              "caption": "任意线性变换都等于旋转→沿坐标轴缩放→旋转；椭圆半轴长就是奇异值"
+            },
+            {
               "type": "heading",
-              "text": "特征值与特征向量"
+              "text": "公式推导：特征分解与 SVD"
             },
             {
               "type": "formula",
@@ -159,10 +248,6 @@
               "text": "实对称矩阵可正交对角化 A=QΛQᵀ。协方差矩阵的特征向量就是 PCA 的主方向，特征值是该方向上的方差。"
             },
             {
-              "type": "heading",
-              "text": "SVD 与低秩近似"
-            },
-            {
               "type": "formula",
               "text": "A = UΣVᵀ",
               "explain": [
@@ -170,6 +255,16 @@
                 "Σ：对角矩阵，奇异值 σ₁≥σ₂≥…≥0",
                 "V：n×n 正交矩阵，列为右奇异向量",
                 "几何含义：旋转 Vᵀ → 缩放 Σ → 旋转 U"
+              ]
+            },
+            {
+              "type": "steps",
+              "items": [
+                "AᵀA 是 n×n 对称半正定矩阵，可正交对角化：AᵀA = VΛVᵀ，特征值 λᵢ ≥ 0",
+                "定义奇异值 σᵢ = √λᵢ，按从大到小排列",
+                "对 σᵢ>0，令 uᵢ = Avᵢ/σᵢ；则 uᵢᵀuⱼ = vᵢᵀAᵀAvⱼ/(σᵢσⱼ) = δᵢⱼ，uᵢ 两两正交",
+                "写成矩阵 AV = UΣ，V 正交，两边右乘 Vᵀ 得 A = UΣVᵀ",
+                "非零 σᵢ 的个数就是 A 的秩；同理 U 的列是 AAᵀ 的特征向量"
               ]
             },
             {
@@ -216,6 +311,51 @@
               "caption": "前几个奇异值占大部分能量，所以可以低秩近似"
             },
             {
+              "type": "heading",
+              "text": "变体对比：常见矩阵分解"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "分解",
+                "适用矩阵",
+                "形式",
+                "典型用途"
+              ],
+              "rows": [
+                [
+                  "特征分解",
+                  "可对角化方阵",
+                  "PΛP⁻¹",
+                  "动力系统、幂迭代"
+                ],
+                [
+                  "对称特征分解",
+                  "实对称矩阵",
+                  "QΛQᵀ",
+                  "PCA、Hessian"
+                ],
+                [
+                  "SVD",
+                  "任意 m×n",
+                  "UΣVᵀ",
+                  "低秩近似、伪逆"
+                ],
+                [
+                  "QR",
+                  "任意 m×n",
+                  "QR",
+                  "最小二乘、正交初始化"
+                ],
+                [
+                  "Cholesky",
+                  "对称正定",
+                  "LLᵀ",
+                  "高斯采样、解方程"
+                ]
+              ]
+            },
+            {
               "type": "table",
               "headers": [
                 "应用",
@@ -246,9 +386,40 @@
               ]
             },
             {
+              "type": "heading",
+              "text": "工程实践：复杂度与数值稳定"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "GEMM 算力：(m×k)·(k×n) 约 2mkn FLOPs（一次乘加记 2 FLOPs），注意 FLOPs 和 MACs 差 2 倍",
+                "完整 SVD 复杂度 O(mn·min(m,n))，大矩阵只要前 k 个时用截断/随机化 SVD，如 torch.svd_lowrank",
+                "条件数 κ = σ_max/σ_min，κ 越大，求解和求逆时误差放大越多",
+                "正交矩阵的奇异值全为 1，前向不放大也不缩小范数；nn.init.orthogonal_ 用于 RNN 等",
+                "谱范数 = σ₁，控制层的 Lipschitz 常数；谱归一化用幂迭代估计 σ₁，常用于 GAN 判别器"
+              ]
+            },
+            {
               "type": "tip",
               "kind": "interview",
               "text": "LoRA 参数量：d×d 的更新用秩 r 分解为 d×r 和 r×d，参数从 d² 降到 2dr。d=4096、r=8 时只有原来的约 0.4%。"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "不要显式求逆 A⁻¹b，用 torch.linalg.solve 或 lstsq，更快也更稳。SVD、特征分解对精度敏感，FP16/BF16 张量通常先转 FP32 再算。"
+            },
+            {
+              "type": "heading",
+              "text": "小结与联系"
+            },
+            {
+              "type": "text",
+              "text": "本课是后续课程的地基：概率课的协方差矩阵和多元高斯；优化器课里 Hessian 条件数决定 SGD 震荡程度；反传课的 Wᵀ 回传梯度；初始化课的 Xavier/Kaiming 其实是在控制 W 的奇异值尺度；CNN 课的卷积可展开为 GEMM。"
+            },
+            {
+              "type": "text",
+              "text": "其他方向：大模型里 LoRA 用低秩更新做微调，MLA 用低维潜变量压缩 KV cache；自动驾驶感知里相机内外参、位姿变换和 BEV 投影都是矩阵乘，标定求解常用 SVD。"
             }
           ],
           "quiz": [
@@ -306,6 +477,39 @@
               ],
               "answer": 0,
               "explain": "秩等于非零奇异值的个数，r≤min(m,n)。"
+            },
+            {
+              "q": "矩阵条件数 κ 的定义是？",
+              "options": [
+                "矩阵的秩",
+                "特征值之和",
+                "σ_max/σ_min",
+                "行列式绝对值"
+              ],
+              "answer": 2,
+              "explain": "κ = 最大奇异值/最小奇异值，越大数值越不稳定。"
+            },
+            {
+              "q": "按 SVD 的几何含义，Ax 依次做了什么？",
+              "options": [
+                "先 U 旋转，再 Σ 缩放，最后 Vᵀ",
+                "先 Vᵀ 旋转，再 Σ 缩放，最后 U 旋转",
+                "只做缩放",
+                "先缩放再平移"
+              ],
+              "answer": 1,
+              "explain": "Ax = UΣVᵀx，从右往左作用：Vᵀ 旋转、Σ 缩放、U 旋转。"
+            },
+            {
+              "q": "由 AᵀA 构造 SVD 时，奇异值 σᵢ 等于？",
+              "options": [
+                "A 的对角元",
+                "AᵀA 的特征值",
+                "A 的特征值",
+                "AᵀA 特征值的平方根"
+              ],
+              "answer": 3,
+              "explain": "AᵀA = VΣ²Vᵀ，σᵢ² 是 AᵀA 的特征值，所以 σᵢ = √λᵢ。"
             }
           ],
           "interview": [
@@ -336,10 +540,25 @@
             "面试高频",
             "手推公式"
           ],
+          "keypoints": [
+            "后验 ∝ 似然 × 先验，数据越多先验影响越小",
+            "MLE 推出常见损失：高斯→MSE，拉普拉斯→L1，类别→交叉熵",
+            "MAP 的先验就是正则：高斯先验→L2，拉普拉斯先验→L1",
+            "H(p,q)=H(p)+KL(p‖q)，KL 非负、不对称、不是距离",
+            "实现用 log-softmax 和 log-sum-exp，保证数值稳定"
+          ],
           "blocks": [
             {
               "type": "heading",
-              "text": "贝叶斯公式"
+              "text": "为什么：模型输出就是概率分布"
+            },
+            {
+              "type": "text",
+              "text": "分类网络的 softmax 输出是类别分布；回归可看作预测高斯分布的均值。训练就是让模型分布贴近数据分布。损失（MLE 推出 MSE、交叉熵）、正则（MAP 的先验）、分布差异（交叉熵、KL）和不确定性（后验、熵）都用这套语言描述。"
+            },
+            {
+              "type": "heading",
+              "text": "核心原理：贝叶斯与信息量"
             },
             {
               "type": "formula",
@@ -411,8 +630,37 @@
               "caption": "后验 ∝ 似然 × 先验，后验可作为下一轮的先验"
             },
             {
+              "type": "text",
+              "text": "**似然不是概率分布**：P(D|θ) 固定 D、看作 θ 的函数时叫似然，对 θ 积分不一定等于 1。数据越多，似然越尖，后验越由数据决定。"
+            },
+            {
+              "type": "formula",
+              "text": "H(p) = −Σₓ p(x) log p(x)",
+              "explain": [
+                "p：真实分布",
+                "H：用最优编码描述 p 的平均信息量",
+                "分布越均匀，熵越大",
+                "−log p(x)：单个事件的信息量，越罕见信息越多"
+              ]
+            },
+            {
+              "type": "plot",
+              "title": "单样本交叉熵 −log q",
+              "xmin": 0.01,
+              "xmax": 1,
+              "curves": [
+                {
+                  "fn": "ce_loss",
+                  "label": "−log q(正确类)"
+                }
+              ],
+              "ymin": 0,
+              "ymax": 5,
+              "caption": "正确类概率越低，损失增长越快"
+            },
+            {
               "type": "heading",
-              "text": "MLE 与 MAP"
+              "text": "公式推导：从 MLE 到损失函数"
             },
             {
               "type": "formula",
@@ -433,22 +681,20 @@
               ]
             },
             {
+              "type": "steps",
+              "items": [
+                "假设 y = f(x;θ) + ε，噪声 ε ~ N(0, σ²)",
+                "则 P(y|x,θ) = exp(−(y−f)²/(2σ²)) / √(2πσ²)",
+                "取 log：log P = −(y−f)²/(2σ²) − ½·log(2πσ²)",
+                "σ 固定时，最大化 Σ log P ⇔ 最小化 Σ(y−f)²，即 MSE",
+                "换成拉普拉斯噪声，同样推导得到 L1 损失（MAE）",
+                "类别分布 P(y)=Πₖ qₖ^yₖ，取负 log 得 −Σₖ yₖ log qₖ，即交叉熵"
+              ]
+            },
+            {
               "type": "tip",
               "kind": "insight",
               "text": "高斯噪声假设下 MLE 等价于最小化 MSE；类别分布假设下 MLE 等价于最小化交叉熵。常见损失大多能从 MLE 推出来。"
-            },
-            {
-              "type": "heading",
-              "text": "熵、交叉熵与 KL 散度"
-            },
-            {
-              "type": "formula",
-              "text": "H(p) = −Σₓ p(x) log p(x)",
-              "explain": [
-                "p：真实分布",
-                "H：用最优编码描述 p 的平均信息量",
-                "分布越均匀，熵越大"
-              ]
             },
             {
               "type": "formula",
@@ -460,19 +706,37 @@
               ]
             },
             {
-              "type": "plot",
-              "title": "单样本交叉熵 −log q",
-              "xmin": 0.01,
-              "xmax": 1,
-              "curves": [
-                {
-                  "fn": "ce_loss",
-                  "label": "−log q(正确类)"
-                }
+              "type": "heading",
+              "text": "变体对比：估计方法与 KL 方向"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "方法",
+                "目标",
+                "先验",
+                "输出"
               ],
-              "ymin": 0,
-              "ymax": 5,
-              "caption": "正确类概率越低，损失增长越快"
+              "rows": [
+                [
+                  "MLE",
+                  "max P(D|θ)",
+                  "不用",
+                  "点估计"
+                ],
+                [
+                  "MAP",
+                  "max P(D|θ)P(θ)",
+                  "用",
+                  "点估计"
+                ],
+                [
+                  "完整贝叶斯",
+                  "求 P(θ|D)",
+                  "用",
+                  "整个后验分布"
+                ]
+              ]
             },
             {
               "type": "plot",
@@ -497,6 +761,37 @@
                 "反向 KL(q‖p)：q 倾向贴住 p 的一个模式（mode-seeking）",
                 "RLHF、蒸馏中用 KL 约束新模型不偏离参考模型"
               ]
+            },
+            {
+              "type": "heading",
+              "text": "工程实践：数值稳定与常见坑"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "用 log-softmax + NLL，F.cross_entropy 已内部合并；不要先 softmax 再 log，避免 log(0)",
+                "log-sum-exp 技巧：logΣexp(zᵢ) = m + logΣexp(zᵢ−m)，m = max z，防止 exp 溢出",
+                "Label smoothing（常用 ε=0.1）：目标变为 (1−ε)y + ε/K，抑制过度自信",
+                "F.kl_div(input, target) 的 input 要传 log 概率，target 默认传概率，传反是常见 bug",
+                "知识蒸馏用温度 T 软化 logits，KL 损失乘 T² 保持梯度量级"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "RLHF 里 KL(π‖π_ref) 常按 token 用采样估计 log π − log π_ref。单个样本的估计值可能为负，但期望非负；不要看到负值就以为算错。"
+            },
+            {
+              "type": "heading",
+              "text": "小结与联系"
+            },
+            {
+              "type": "text",
+              "text": "前接线性代数（协方差矩阵、多元高斯）；后接优化器（用梯度法求解 MLE 目标）、正则（MAP 先验）、损失函数（CE、Focal、Huber 都能从分布假设理解）、指标（校准与置信度）。"
+            },
+            {
+              "type": "text",
+              "text": "其他方向：大模型预训练就是 next-token 的 MLE，RLHF 和蒸馏用 KL 约束；VAE、扩散模型优化变分下界；自动驾驶感知里的多传感器融合和跟踪（卡尔曼滤波）本质是贝叶斯更新。"
             }
           ],
           "quiz": [
@@ -554,6 +849,39 @@
               ],
               "answer": 1,
               "explain": "似然项随样本数线性增长，先验项不变，影响越来越小。"
+            },
+            {
+              "q": "假设回归噪声服从拉普拉斯分布，MLE 对应哪个损失？",
+              "options": [
+                "MSE",
+                "交叉熵",
+                "Hinge 损失",
+                "L1 损失（MAE）"
+              ],
+              "answer": 3,
+              "explain": "拉普拉斯密度 ∝ exp(−|y−f|/b)，取负 log 后是 |y−f|。"
+            },
+            {
+              "q": "PyTorch 的 F.kl_div(input, target) 中 input 应传？",
+              "options": [
+                "概率",
+                "log 概率",
+                "原始 logits",
+                "one-hot 标签"
+              ],
+              "answer": 1,
+              "explain": "input 要求 log 概率，target 默认是概率，传反是常见 bug。"
+            },
+            {
+              "q": "label smoothing ε=0.1、共 10 类，正确类的目标概率是？",
+              "options": [
+                "0.9",
+                "1.0",
+                "0.91",
+                "0.99"
+              ],
+              "answer": 2,
+              "explain": "(1−ε)·1 + ε/K = 0.9 + 0.01 = 0.91。"
             }
           ],
           "interview": [
@@ -590,10 +918,21 @@
             "面试高频",
             "手推公式"
           ],
+          "keypoints": [
+            "mini-batch 梯度无偏；batch×k 时 lr×k 并配 warmup",
+            "Momentum 累积梯度：震荡方向抵消，一致方向放大约 1/(1−β) 倍",
+            "Adam = 一阶矩方向 + 二阶矩缩放 + 偏差修正，逐参数自适应",
+            "AdamW 把权重衰减移出梯度，不被 √v̂ 缩放",
+            "混合精度 Adam 每参数约 16 字节，7B 约 112GB 不含激活"
+          ],
           "blocks": [
             {
               "type": "heading",
-              "text": "从 GD 到 SGD"
+              "text": "为什么：梯度下降不够用"
+            },
+            {
+              "type": "text",
+              "text": "真实损失面是高维、病态的：不同方向曲率可差几个数量级，梯度还带批次噪声。纯 SGD 只有一个学习率，按陡峭方向取步长就会在平缓方向走得很慢。不同参数的梯度量级也不同，比如 embedding、LayerNorm、注意力矩阵。优化器要解决两件事：往哪走（方向）、走多大（步长）。"
             },
             {
               "type": "formula",
@@ -615,7 +954,7 @@
             },
             {
               "type": "heading",
-              "text": "Momentum"
+              "text": "核心原理：动量与自适应步长"
             },
             {
               "type": "formula",
@@ -628,8 +967,120 @@
               ]
             },
             {
+              "type": "diagram",
+              "title": "AdamW 单步更新的数据流",
+              "nodes": [
+                {
+                  "id": "g",
+                  "label": "梯度 gₜ",
+                  "row": 0,
+                  "col": 1,
+                  "span": 2,
+                  "color": "gray"
+                },
+                {
+                  "id": "m",
+                  "label": "一阶矩 m\nEMA(g)",
+                  "row": 1,
+                  "col": 0,
+                  "span": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "v",
+                  "label": "二阶矩 v\nEMA(g²)",
+                  "row": 1,
+                  "col": 2,
+                  "span": 2,
+                  "color": "orange"
+                },
+                {
+                  "id": "mh",
+                  "label": "m̂=m/(1−β₁ᵗ)",
+                  "row": 2,
+                  "col": 0,
+                  "span": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "vh",
+                  "label": "v̂=v/(1−β₂ᵗ)",
+                  "row": 2,
+                  "col": 2,
+                  "span": 2,
+                  "color": "orange"
+                },
+                {
+                  "id": "d",
+                  "label": "方向÷尺度\nm̂/(√v̂+ε)",
+                  "row": 3,
+                  "col": 1,
+                  "span": 2,
+                  "color": "accent"
+                },
+                {
+                  "id": "wd",
+                  "label": "解耦衰减\nλθ",
+                  "row": 4,
+                  "col": 3,
+                  "color": "purple"
+                },
+                {
+                  "id": "th",
+                  "label": "θ←θ−η(Δ+λθ)",
+                  "row": 4,
+                  "col": 0,
+                  "span": 3,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "g",
+                  "to": "m"
+                },
+                {
+                  "from": "g",
+                  "to": "v",
+                  "label": "平方"
+                },
+                {
+                  "from": "m",
+                  "to": "mh",
+                  "label": "偏差修正"
+                },
+                {
+                  "from": "v",
+                  "to": "vh",
+                  "label": "偏差修正"
+                },
+                {
+                  "from": "mh",
+                  "to": "d"
+                },
+                {
+                  "from": "vh",
+                  "to": "d"
+                },
+                {
+                  "from": "d",
+                  "to": "th"
+                },
+                {
+                  "from": "wd",
+                  "to": "th",
+                  "label": "不经√v̂"
+                }
+              ],
+              "caption": "m 决定方向（动量），v 决定每个参数的步长；权重衰减绕开自适应缩放"
+            },
+            {
+              "type": "text",
+              "text": "Adam 中每个参数的步长约为 η·m̂/√v̂。梯度一直很大的参数被压小，梯度小或稀疏的参数被放大。把梯度整体乘一个常数，更新几乎不变（忽略 ε），所以对损失尺度不敏感。"
+            },
+            {
               "type": "heading",
-              "text": "Adam"
+              "text": "公式推导：Adam 与偏差修正"
             },
             {
               "type": "formula",
@@ -650,8 +1101,13 @@
               ]
             },
             {
-              "type": "heading",
-              "text": "AdamW：解耦权重衰减"
+              "type": "steps",
+              "items": [
+                "m₀ = 0，递推展开：mₜ = (1−β₁)·Σₖ₌₁ᵗ β₁ᵗ⁻ᵏ·gₖ",
+                "设梯度期望平稳为 E[g]，则 E[mₜ] = E[g]·(1−β₁)·Σₖ β₁ᵗ⁻ᵏ = E[g]·(1−β₁ᵗ)",
+                "所以 m̂ₜ = mₜ/(1−β₁ᵗ) 是无偏的；t=1 时 m̂₁ = g₁",
+                "v 同理；β₂=0.999 时 1−β₂ᵗ 前期很小，不修正会让 v 严重偏小、步长过大"
+              ]
             },
             {
               "type": "text",
@@ -664,6 +1120,10 @@
                 "λ：权重衰减系数，大模型常取 0.1",
                 "λθ 不经过自适应缩放，所有参数按同样比例衰减"
               ]
+            },
+            {
+              "type": "heading",
+              "text": "变体对比：优化器一览"
             },
             {
               "type": "diagram",
@@ -738,6 +1198,53 @@
               "caption": "Adam = Momentum 的一阶矩 + RMSProp 的二阶矩 + 偏差修正"
             },
             {
+              "type": "table",
+              "headers": [
+                "优化器",
+                "状态份数",
+                "特点",
+                "常见场景"
+              ],
+              "rows": [
+                [
+                  "SGD",
+                  "0",
+                  "简单，lr 敏感",
+                  "基线、凸问题"
+                ],
+                [
+                  "SGD+Momentum",
+                  "1（v）",
+                  "泛化常较好",
+                  "CNN 分类"
+                ],
+                [
+                  "Adam",
+                  "2（m、v）",
+                  "自适应、收敛快",
+                  "通用"
+                ],
+                [
+                  "AdamW",
+                  "2（m、v）",
+                  "解耦权重衰减",
+                  "Transformer"
+                ],
+                [
+                  "Adafactor",
+                  "行列分解",
+                  "二阶矩省显存",
+                  "T5 等大模型"
+                ],
+                [
+                  "Lion",
+                  "1（m）",
+                  "只用符号更新",
+                  "视觉、LLM"
+                ]
+              ]
+            },
+            {
               "type": "bars",
               "title": "每个参数的优化器状态（FP32）",
               "items": [
@@ -758,9 +1265,36 @@
               "caption": "Adam 要存 m 和 v 两份状态"
             },
             {
+              "type": "heading",
+              "text": "工程实践：超参、显存与坑"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "LLM 常见组合：AdamW β₁=0.9、β₂=0.95、wd=0.1、梯度裁剪 1.0（如 LLaMA）",
+                "GPT-3 各尺寸峰值 lr 在 6e-5～6e-4，模型越大 lr 越小，配 warmup + cosine",
+                "LayerNorm 的 γ/β 和 bias 通常不加权重衰减，需分参数组设置",
+                "ResNet 经典配置：SGD momentum 0.9、lr 0.1（batch 256）、wd 1e-4",
+                "Lion 推荐 lr 比 AdamW 小 3-10 倍、wd 相应放大"
+              ]
+            },
+            {
               "type": "tip",
               "kind": "interview",
               "text": "混合精度 + Adam 训练每参数约 16 字节：FP16 权重 2、梯度 2、FP32 主权重 4、m 4、v 4。7B 模型仅这部分就约 112GB，不含激活。"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "线性缩放规则有上限：Goyal 等在 ImageNet 上验证到 batch 8k 仍有效，更大 batch 常改用 LARS/LAMB 逐层调整步长。优化器状态保持 FP32，低精度存 m、v 需专门方案如 8-bit Adam。"
+            },
+            {
+              "type": "heading",
+              "text": "小结与联系"
+            },
+            {
+              "type": "text",
+              "text": "前接线性代数（Hessian 条件数决定震荡）和概率（优化的是 MLE 目标）；后接学习率调度（warmup、cosine 作用在 η 上）、反传（提供 g）、正则（权重衰减）、混合精度（主权重与状态的显存）和 DDP（ZeRO 切分优化器状态）。大模型训练几乎都用 AdamW，自动驾驶感知的 BEV/检测模型也多用 AdamW 配 cosine 调度。"
             }
           ],
           "quiz": [
@@ -818,6 +1352,39 @@
               ],
               "answer": 2,
               "explain": "batch 扩大 k 倍，梯度方差减小，lr 同步扩大 k 倍，通常需配 warmup。"
+            },
+            {
+              "q": "Adam 第 1 步（t=1）偏差修正后的 m̂₁ 等于？",
+              "options": [
+                "(1−β₁)·g₁",
+                "g₁",
+                "β₁·g₁",
+                "0"
+              ],
+              "answer": 1,
+              "explain": "m₁=(1−β₁)g₁，除以 1−β₁¹ 后正好是 g₁。"
+            },
+            {
+              "q": "Lion 优化器每个参数保存几份状态？",
+              "options": [
+                "0",
+                "2",
+                "1",
+                "3"
+              ],
+              "answer": 2,
+              "explain": "Lion 只存一份动量 m，用其符号更新，比 Adam 少一份。"
+            },
+            {
+              "q": "LLM 训练通常把哪类参数排除在权重衰减之外？",
+              "options": [
+                "注意力 Q/K/V 矩阵",
+                "FFN 权重",
+                "全部参数都衰减",
+                "LN 的 γ/β 和 bias"
+              ],
+              "answer": 3,
+              "explain": "LN 参数和 bias 量少且衰减无益，通常分参数组设 wd=0。"
             }
           ],
           "interview": [
@@ -848,10 +1415,21 @@
             "面试高频",
             "训练技巧"
           ],
+          "keypoints": [
+            "前期大 lr 快速下降，后期小 lr 精细收敛",
+            "Warmup 解决初期梯度不可靠、Adam 二阶矩不准导致的发散",
+            "Cosine 两端变化慢、中段最快，t=T/2 时为峰值一半",
+            "WSD 稳定期 lr 恒定，ckpt 可续训，退火段损失快速下降",
+            "T 按优化器实际更新次数算，先 optimizer 再 scheduler"
+          ],
           "blocks": [
             {
               "type": "heading",
               "text": "为什么要调度学习率"
+            },
+            {
+              "type": "text",
+              "text": "学习率 η 决定每一步沿梯度走多远。损失曲面上，远处地形平缓、近处像窄谷：远处要大步走，近谷底要小步挪，所以 η 应随训练进度变化。"
             },
             {
               "type": "bullets",
@@ -864,7 +1442,122 @@
             },
             {
               "type": "heading",
-              "text": "Cosine 衰减"
+              "text": "核心原理：先升、再稳、后降"
+            },
+            {
+              "type": "text",
+              "text": "现代调度大多是三段式：Warmup 把 lr 从接近 0 升到峰值，然后保持或平滑衰减，最后在小 lr 下收敛。调度器本身只是一个「步数 → lr」的函数，每次参数更新后改写优化器里的 lr。"
+            },
+            {
+              "type": "diagram",
+              "title": "调度器在训练循环中的位置",
+              "nodes": [
+                {
+                  "id": "b",
+                  "label": "取 micro-batch",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray",
+                  "span": 2
+                },
+                {
+                  "id": "fb",
+                  "label": "forward\nbackward",
+                  "row": 1,
+                  "col": 0,
+                  "color": "blue",
+                  "span": 2
+                },
+                {
+                  "id": "acc",
+                  "label": "累积满 k 步?",
+                  "row": 2,
+                  "col": 0,
+                  "color": "orange",
+                  "span": 2
+                },
+                {
+                  "id": "opt",
+                  "label": "optimizer\n.step()",
+                  "row": 3,
+                  "col": 0,
+                  "color": "accent",
+                  "span": 2
+                },
+                {
+                  "id": "sch",
+                  "label": "scheduler\n.step()",
+                  "row": 4,
+                  "col": 0,
+                  "color": "accent",
+                  "span": 2
+                },
+                {
+                  "id": "lr",
+                  "label": "改写 group\n['lr']",
+                  "row": 4,
+                  "col": 2,
+                  "color": "green",
+                  "span": 2
+                }
+              ],
+              "edges": [
+                {
+                  "from": "b",
+                  "to": "fb"
+                },
+                {
+                  "from": "fb",
+                  "to": "acc"
+                },
+                {
+                  "from": "acc",
+                  "to": "opt",
+                  "label": "是"
+                },
+                {
+                  "from": "acc",
+                  "to": "b",
+                  "label": "否",
+                  "dashed": true
+                },
+                {
+                  "from": "opt",
+                  "to": "sch"
+                },
+                {
+                  "from": "sch",
+                  "to": "lr",
+                  "label": "t+1"
+                }
+              ],
+              "caption": "调度器计数的是优化器更新次数，不是 micro-batch 数"
+            },
+            {
+              "type": "text",
+              "text": "训练开始的几百到几千步，把 lr 从接近 0 线性升到 η_max，然后再进入衰减阶段。"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "初始参数随机，梯度方向不可靠，大步长容易发散",
+                "Adam 前期 v 的估计不准，实际步长可能过大",
+                "Post-LN Transformer 早期梯度大，不 warmup 容易炸",
+                "大 batch 按比例放大 lr 时更需要 warmup"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "公式推导"
+            },
+            {
+              "type": "formula",
+              "text": "ηₜ = η_max · t / T_w　(t < T_w)",
+              "explain": [
+                "T_w：warmup 步数",
+                "t：当前优化器更新步数",
+                "t ≥ T_w 后切换到衰减公式，把 t 换成 t − T_w、T 换成 T − T_w"
+              ]
             },
             {
               "type": "formula",
@@ -874,6 +1567,16 @@
                 "T：总步数",
                 "η_max / η_min：峰值 / 最小学习率",
                 "t=0 时为 η_max，t=T 时为 η_min"
+              ]
+            },
+            {
+              "type": "steps",
+              "items": [
+                "代入 t=T/2：cos(π/2)=0，ηₜ = η_min + ½(η_max − η_min)，η_min=0 时为 0.5·η_max",
+                "对 t 求导：dη/dt = −½(η_max − η_min)·(π/T)·sin(πt/T)",
+                "t=0 和 t=T 时 sin=0，斜率为 0：起点和终点变化慢",
+                "t=T/2 时 sin=1，斜率最大：中段下降最快",
+                "对比线性衰减：斜率恒为 −(η_max − η_min)/T，末端仍在快速下降"
               ]
             },
             {
@@ -901,24 +1604,7 @@
             },
             {
               "type": "heading",
-              "text": "Warmup"
-            },
-            {
-              "type": "text",
-              "text": "训练开始的几百到几千步，把 lr 从接近 0 线性升到 η_max，然后再进入衰减阶段。"
-            },
-            {
-              "type": "bullets",
-              "items": [
-                "初始参数随机，梯度方向不可靠，大步长容易发散",
-                "Adam 前期 v 的估计不准，实际步长可能过大",
-                "Post-LN Transformer 早期梯度大，不 warmup 容易炸",
-                "大 batch 按比例放大 lr 时更需要 warmup"
-              ]
-            },
-            {
-              "type": "heading",
-              "text": "其他调度"
+              "text": "变体对比"
             },
             {
               "type": "table",
@@ -1033,14 +1719,45 @@
               "caption": "不需预先定死总步数，稳定期 ckpt 可随时续训或退火"
             },
             {
+              "type": "text",
+              "text": "原始 Transformer 用倒数平方根调度：lr = d_model^(−0.5) · min(t^(−0.5), t · T_w^(−1.5))，T_w=4000。warmup 后按 1/√t 衰减，没有终点，但后期 lr 降得慢。WSD 的退火段常只占总步数的一小部分，损失在退火段明显下降。"
+            },
+            {
+              "type": "heading",
+              "text": "工程实践"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "ResNet-50/ImageNet：SGD，lr=0.1×B/256，第 30/60/80 epoch ×0.1；大 batch 加 5 epoch warmup（Goyal 2017）",
+                "BERT 预训练：Adam，峰值 1e-4，warmup 1 万步，之后线性衰减",
+                "LLaMA-2：7B/13B 峰值 3e-4，70B 为 1.5e-4；warmup 2000 步，cosine 降到峰值的 10%",
+                "BERT 类微调：峰值 2e-5~5e-5，warmup 约 6%~10%，线性降到 0",
+                "调度器本身开销可忽略；LR range test 只需扫几百步，比完整网格搜索便宜得多"
+              ]
+            },
+            {
               "type": "tip",
               "kind": "warn",
               "text": "调度器按 step 还是 epoch 要与总步数 T 一致。用梯度累积时，T 按优化器实际更新次数算，否则衰减会过快。"
             },
             {
               "type": "tip",
+              "kind": "warn",
+              "text": "PyTorch 1.1 起应先 optimizer.step() 再 scheduler.step()，顺序反了会跳过第一个 lr。断点续训要同时保存并加载 scheduler 的 state_dict，否则 lr 从头开始。"
+            },
+            {
+              "type": "tip",
               "kind": "interview",
               "text": "学习率通常是最重要的超参。调参时先在对数网格上扫峰值 lr，再定 warmup 比例（常见为总步数的 1%~5%）。"
+            },
+            {
+              "type": "heading",
+              "text": "小结与联系"
+            },
+            {
+              "type": "text",
+              "text": "调度决定每步走多远，上一课的优化器决定往哪走：Adam 前期二阶矩不准，正是 warmup 的主要动机。下一课反向传播给出梯度，激活、初始化、归一化决定梯度尺度，从而决定能承受多大的峰值 lr。混合精度和 DDP 放大 batch 后要配合 lr 缩放。大模型预训练普遍用 warmup+cosine 或 WSD；自动驾驶感知模型多沿用 AdamW + warmup + cosine。"
             }
           ],
           "quiz": [
@@ -1098,6 +1815,28 @@
               ],
               "answer": 1,
               "explain": "余弦曲线在 0 和 π 附近斜率接近 0，中段斜率最大。"
+            },
+            {
+              "q": "原始 Transformer 的调度在 warmup 结束后，lr 如何变化？",
+              "options": [
+                "保持恒定",
+                "按 cosine 衰减",
+                "按 1/√t 衰减",
+                "每轮 ×0.1"
+              ],
+              "answer": 2,
+              "explain": "lr ∝ min(t^−0.5, t·T_w^−1.5)，warmup 后按 t 的 −0.5 次方衰减。"
+            },
+            {
+              "q": "断点续训后学习率又从 warmup 开始了，最可能的原因是？",
+              "options": [
+                "忘了加载 scheduler 的 state_dict",
+                "batch size 变了",
+                "忘了 zero_grad",
+                "数据没打乱"
+              ],
+              "answer": 0,
+              "explain": "调度器内部记录步数，只恢复模型和优化器时步数归零，lr 重新从头计算。"
             }
           ],
           "interview": [
@@ -1134,10 +1873,55 @@
             "面试高频",
             "手推公式"
           ],
+          "keypoints": [
+            "反向传播=反向模式自动微分，按逆拓扑序连乘局部梯度",
+            "Y=XW：∂L/∂X=G·Wᵀ，∂L/∂W=Xᵀ·G，梯度与原变量同形",
+            "softmax+CE 对 logits 的梯度为 p−y",
+            "训练一步约 3 倍前向，总 FLOPs≈6ND",
+            "变量多处使用时梯度相加，PyTorch 的 .grad 默认累加"
+          ],
           "blocks": [
             {
               "type": "heading",
-              "text": "计算图"
+              "text": "为什么需要反向传播"
+            },
+            {
+              "type": "text",
+              "text": "训练要算损失 L 对每个参数的梯度，参数动辄上亿。有限差分每个参数要单独做一次前向，代价随参数量线性增长，还有数值误差；符号求导会让表达式膨胀。反向传播只需一次前向加一次反向，就得到全部参数的精确梯度。"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "方法",
+                "得全部梯度代价",
+                "问题"
+              ],
+              "rows": [
+                [
+                  "有限差分",
+                  "P 次前向",
+                  "慢、有截断误差"
+                ],
+                [
+                  "符号微分",
+                  "表达式膨胀",
+                  "难处理控制流"
+                ],
+                [
+                  "前向模式 AD",
+                  "P 次前向传播",
+                  "参数多时太慢"
+                ],
+                [
+                  "反向模式 AD",
+                  "约 1 次反向",
+                  "要存中间激活"
+                ]
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "核心原理：计算图"
             },
             {
               "type": "text",
@@ -1241,8 +2025,79 @@
               "caption": "反向时梯度沿箭头反方向流动"
             },
             {
+              "type": "text",
+              "text": "每个节点只做局部的事：前向缓存自己的输入，反向时接收上游梯度 ∂L/∂y，乘以局部导数 ∂y/∂x，传给各个输入。节点不需要知道整个网络长什么样，所以框架能对任意组合自动求导。"
+            },
+            {
+              "type": "diagram",
+              "title": "分叉处梯度相加",
+              "nodes": [
+                {
+                  "id": "x",
+                  "label": "x",
+                  "row": 1,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "f",
+                  "label": "a = f(x)",
+                  "row": 0,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "g",
+                  "label": "b = g(x)",
+                  "row": 2,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "L",
+                  "label": "L(a, b)",
+                  "row": 1,
+                  "col": 2,
+                  "color": "red"
+                },
+                {
+                  "id": "s",
+                  "label": "∂L/∂x = 两路之和",
+                  "row": 3,
+                  "col": 0,
+                  "color": "accent",
+                  "span": 4
+                }
+              ],
+              "edges": [
+                {
+                  "from": "x",
+                  "to": "f"
+                },
+                {
+                  "from": "x",
+                  "to": "g"
+                },
+                {
+                  "from": "f",
+                  "to": "L"
+                },
+                {
+                  "from": "g",
+                  "to": "L"
+                },
+                {
+                  "from": "L",
+                  "to": "s",
+                  "label": "反向汇总",
+                  "dashed": true
+                }
+              ],
+              "caption": "同一变量被多处使用，各路回传的梯度求和"
+            },
+            {
               "type": "heading",
-              "text": "链式法则"
+              "text": "公式推导"
             },
             {
               "type": "formula",
@@ -1254,10 +2109,6 @@
               ]
             },
             {
-              "type": "heading",
-              "text": "线性层的梯度"
-            },
-            {
               "type": "formula",
               "text": "Y = XW ⇒ ∂L/∂X = (∂L/∂Y)·Wᵀ，∂L/∂W = Xᵀ·(∂L/∂Y)",
               "explain": [
@@ -1267,13 +2118,71 @@
               ]
             },
             {
+              "type": "steps",
+              "items": [
+                "记上游梯度 G = ∂L/∂Y，形状 N×M",
+                "逐元素写：Y_ij = Σₖ X_ik·W_kj，所以 ∂Y_ij/∂W_kj = X_ik",
+                "链式求和：∂L/∂W_kj = Σᵢ G_ij·X_ik = (Xᵀ·G)_kj",
+                "同理 ∂Y_ij/∂X_ik = W_kj，得 ∂L/∂X = G·Wᵀ",
+                "加偏置 Y = XW + b 时：∂L/∂b = G 沿 batch 维求和"
+              ]
+            },
+            {
               "type": "tip",
               "kind": "insight",
               "text": "记梯度公式的窍门：梯度与原变量形状相同。把上游梯度和另一个输入（必要时转置）相乘，凑出正确形状即可。"
             },
             {
+              "type": "formula",
+              "text": "pᵢ = e^zᵢ / Σⱼ e^zⱼ，L = −Σᵢ yᵢ log pᵢ ⇒ ∂L/∂zᵢ = pᵢ − yᵢ",
+              "explain": [
+                "z：logits；p：softmax 概率；y：one-hot 标签",
+                "推导要点：∂pⱼ/∂zᵢ = pⱼ(δᵢⱼ − pᵢ)，且 Σⱼ yⱼ = 1",
+                "梯度有界在 [−1, 1]，不会像 sigmoid 那样饱和"
+              ]
+            },
+            {
               "type": "heading",
-              "text": "前向与反向的开销"
+              "text": "变体对比：前向与反向模式"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "对比",
+                "前向模式",
+                "反向模式"
+              ],
+              "rows": [
+                [
+                  "一次传播得到",
+                  "一个方向导数",
+                  "标量对全部输入"
+                ],
+                [
+                  "基本运算",
+                  "JVP：J·v",
+                  "VJP：vᵀ·J"
+                ],
+                [
+                  "适合",
+                  "输入少输出多",
+                  "输入多输出少"
+                ],
+                [
+                  "额外显存",
+                  "很小",
+                  "存前向激活"
+                ],
+                [
+                  "典型用途",
+                  "求 Hessian 向量积",
+                  "神经网络训练"
+                ]
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "工程实践：开销与显存"
             },
             {
               "type": "bullets",
@@ -1305,6 +2214,10 @@
               "caption": "开启激活重计算后约为 4×前向"
             },
             {
+              "type": "text",
+              "text": "显存估算：Adam + 混合精度训练，每个参数约 16 字节（fp16 权重和梯度各 2、fp32 主权重和两个动量共 12），7B 模型约 112 GB。GPT 式层的激活约 s·b·h·(34 + 5·a·s/h) 字节/层（fp16、不重计算，s 序列长、b batch、h 隐维、a 头数）。"
+            },
+            {
               "type": "code",
               "text": "import numpy as np\n# x:(N,D)  y:(N,) 类别下标\nz1 = x @ W1; h = np.maximum(z1, 0)\nz2 = h @ W2\np = np.exp(z2 - z2.max(1, keepdims=True))\np /= p.sum(1, keepdims=True)\n# 反向: softmax+CE 对 logits 的梯度 = p - onehot\ndz2 = p.copy(); dz2[np.arange(N), y] -= 1; dz2 /= N\ndW2 = h.T @ dz2\ndh = dz2 @ W2.T\ndz1 = dh * (z1 > 0)        # ReLU 的梯度\ndW1 = x.T @ dz1",
               "lang": "python"
@@ -1313,6 +2226,14 @@
               "type": "tip",
               "kind": "warn",
               "text": "同一个张量被多处使用时，梯度要累加。PyTorch 的 .grad 默认累加，所以每步要 zero_grad，梯度累积也正是利用了这一点。"
+            },
+            {
+              "type": "heading",
+              "text": "小结与联系"
+            },
+            {
+              "type": "text",
+              "text": "反向传播把线性代数（矩阵乘、转置）和链式法则落到计算图上，算出的梯度交给优化器和学习率调度使用。下一课激活函数的导数、初始化与归一化决定梯度在层间是放大还是衰减；RNN 的 BPTT 是在时间上展开的反传。混合精度、DDP、激活重计算都是在反传的显存和通信上做文章；大模型和自动驾驶感知的大模型训练同样受这里的 6ND 和激活显存约束。"
             }
           ],
           "quiz": [
@@ -1370,6 +2291,28 @@
               ],
               "answer": 1,
               "explain": "backward 会把新梯度加到 .grad 上，不清零就混入上一步的梯度。"
+            },
+            {
+              "q": "神经网络训练用反向模式而不是前向模式自动微分，主要因为？",
+              "options": [
+                "反向模式更省显存",
+                "前向模式算不准",
+                "参数多、输出是标量损失",
+                "反向模式不需要计算图"
+              ],
+              "answer": 2,
+              "explain": "反向模式一次传播得到标量对全部输入的梯度，前向模式每次只得一个方向导数。"
+            },
+            {
+              "q": "x 同时输入 a=f(x) 和 b=g(x)，∂L/∂x 等于？",
+              "options": [
+                "只取 a 那一路",
+                "两路梯度的乘积",
+                "两路梯度的平均",
+                "两路梯度之和"
+              ],
+              "answer": 3,
+              "explain": "多元链式法则：各路径贡献相加，即 ∂L/∂a·f′ + ∂L/∂b·g′。"
             }
           ],
           "interview": [
@@ -1400,6 +2343,13 @@
             "面试高频",
             "概念辨析"
           ],
+          "keypoints": [
+            "无非线性时多层线性层等价于一层",
+            "σ'=σ(1−σ)≤0.25，多层连乘导致梯度消失",
+            "ReLU 快且正区不饱和，但负区可能神经元死亡",
+            "GELU=x·Φ(x)，SiLU=x·σ(x)，平滑且负区有小负值",
+            "SwiGLU 三个矩阵，中间维取约 8d/3 对齐参数量"
+          ],
           "blocks": [
             {
               "type": "heading",
@@ -1408,6 +2358,14 @@
             {
               "type": "text",
               "text": "没有非线性时，多层线性层可以合并成一层：W₂(W₁x) = (W₂W₁)x。激活函数让网络具备拟合复杂函数的能力。"
+            },
+            {
+              "type": "text",
+              "text": "有了非线性，单隐层网络只要激活不是多项式、宽度足够，就能任意逼近紧集上的连续函数（万能近似定理）。ReLU 网络本质是分段线性函数，深度增加时可切出的线性区域数可随层数指数增长，这是「深」比「宽」更省参数的一种解释。"
+            },
+            {
+              "type": "heading",
+              "text": "核心原理：开关与饱和"
             },
             {
               "type": "plot",
@@ -1430,6 +2388,47 @@
               ],
               "ymin": -1.5,
               "ymax": 4
+            },
+            {
+              "type": "text",
+              "text": "直觉：ReLU 是按符号的硬开关，正区原样通过、负区截断。GELU 是软开关：x·Φ(x) 表示按「x 比标准正态随机数大的概率」保留输入。Sigmoid/Tanh 在两端被压平，输入一大导数就接近 0，这叫饱和。"
+            },
+            {
+              "type": "heading",
+              "text": "公式与导数"
+            },
+            {
+              "type": "formula",
+              "text": "σ'(x) = σ(x)(1 − σ(x)) ≤ 0.25",
+              "explain": [
+                "σ：sigmoid 函数",
+                "最大值 0.25 在 x=0 处取得",
+                "|x| 大时导数趋近 0（饱和）",
+                "多层连乘后梯度指数衰减，导致梯度消失"
+              ]
+            },
+            {
+              "type": "steps",
+              "items": [
+                "σ(x) = 1/(1+e⁻ˣ)，求导得 σ' = e⁻ˣ/(1+e⁻ˣ)²",
+                "拆成 σ · e⁻ˣ/(1+e⁻ˣ) = σ(1 − σ)",
+                "σ=0.5（x=0）时乘积最大，为 0.25",
+                "tanh = 2σ(2x) − 1，同理得 tanh' = 1 − tanh²，最大为 1",
+                "10 层 sigmoid 仅导数连乘就 ≤ 0.25¹⁰ ≈ 9.5×10⁻⁷，梯度几乎消失"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "SiLU'(x) = σ(x)(1 + x(1 − σ(x)))；GELU ≈ 0.5x(1 + tanh(√(2/π)(x + 0.044715x³)))",
+              "explain": [
+                "ReLU'：x>0 为 1，x<0 为 0，0 处取 0",
+                "SiLU'：x 很大时趋于 1，x 很负时趋于 0，负区有一小段负导数",
+                "GELU 的 tanh 近似：BERT、GPT-2 使用，PyTorch 中为 approximate='tanh'"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "变体对比"
             },
             {
               "type": "table",
@@ -1502,24 +2501,6 @@
               "caption": "GELU、SiLU 在 0 附近平滑，负区有小的负值"
             },
             {
-              "type": "heading",
-              "text": "导数与饱和"
-            },
-            {
-              "type": "formula",
-              "text": "σ'(x) = σ(x)(1 − σ(x)) ≤ 0.25",
-              "explain": [
-                "σ：sigmoid 函数",
-                "最大值 0.25 在 x=0 处取得",
-                "|x| 大时导数趋近 0（饱和）",
-                "多层连乘后梯度指数衰减，导致梯度消失"
-              ]
-            },
-            {
-              "type": "heading",
-              "text": "门控激活 SwiGLU"
-            },
-            {
               "type": "formula",
               "text": "FFN(x) = (SiLU(xW) ⊙ xV)·W₂",
               "explain": [
@@ -1530,9 +2511,96 @@
               ]
             },
             {
+              "type": "diagram",
+              "title": "SwiGLU FFN 数据流",
+              "nodes": [
+                {
+                  "id": "x",
+                  "label": "输入 x (d)",
+                  "row": 0,
+                  "col": 1,
+                  "color": "gray",
+                  "span": 2
+                },
+                {
+                  "id": "w",
+                  "label": "xW (h)",
+                  "row": 1,
+                  "col": 0,
+                  "color": "blue",
+                  "span": 2
+                },
+                {
+                  "id": "v",
+                  "label": "xV (h)",
+                  "row": 1,
+                  "col": 2,
+                  "color": "blue",
+                  "span": 2
+                },
+                {
+                  "id": "act",
+                  "label": "SiLU(xW)",
+                  "row": 2,
+                  "col": 0,
+                  "color": "orange",
+                  "span": 2
+                },
+                {
+                  "id": "mul",
+                  "label": "⊙ 逐元素乘",
+                  "row": 3,
+                  "col": 1,
+                  "color": "accent",
+                  "span": 2
+                },
+                {
+                  "id": "w2",
+                  "label": "·W₂ 投回 d",
+                  "row": 4,
+                  "col": 1,
+                  "color": "purple",
+                  "span": 2
+                }
+              ],
+              "edges": [
+                {
+                  "from": "x",
+                  "to": "w"
+                },
+                {
+                  "from": "x",
+                  "to": "v"
+                },
+                {
+                  "from": "w",
+                  "to": "act"
+                },
+                {
+                  "from": "act",
+                  "to": "mul",
+                  "label": "门控"
+                },
+                {
+                  "from": "v",
+                  "to": "mul",
+                  "label": "内容"
+                },
+                {
+                  "from": "mul",
+                  "to": "w2"
+                }
+              ],
+              "caption": "h 为中间维，三个矩阵共 3dh 个参数"
+            },
+            {
               "type": "tip",
               "kind": "interview",
               "text": "SwiGLU 有 3 个矩阵，为了和 4d 中间维的普通 FFN 参数量相当，中间维常取 8d/3 左右。"
+            },
+            {
+              "type": "heading",
+              "text": "工程实践"
             },
             {
               "type": "bullets",
@@ -1544,9 +2612,32 @@
               ]
             },
             {
+              "type": "bullets",
+              "items": [
+                "初始化要匹配激活：ReLU 系用 He 初始化（方差 2/fan_in），tanh 用 Xavier",
+                "LLaMA-7B：d=4096，8d/3≈10923，实际取 11008（凑成 256 的倍数，利于矩阵乘）",
+                "SwiGLU 的 FFN 要存 xW、xV 两份 h 维激活，激活显存比 GELU FFN 多",
+                "激活是逐元素的访存密集算子，常与前后矩阵乘或 bias 融合成一个 kernel",
+                "nn.ReLU(inplace=True) 可省一份激活显存，但若前一算子反向需要这份输入会报错"
+              ]
+            },
+            {
               "type": "tip",
               "kind": "warn",
               "text": "ReLU 神经元死亡：学习率过大使偏置变得很负，输入恒为负，梯度恒为 0，该神经元不再更新。"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "输出层不要先 sigmoid 再算 BCE：用 BCEWithLogitsLoss，内部用 log-sum-exp 技巧，数值稳定。多分类同理直接把 logits 交给 CrossEntropyLoss。"
+            },
+            {
+              "type": "heading",
+              "text": "小结与联系"
+            },
+            {
+              "type": "text",
+              "text": "激活函数的导数直接进入上一课反向传播的链式连乘，决定梯度消失或爆炸；下一课初始化按激活选方差，归一化把输入拉回非饱和区。RNN/LSTM 的门用 sigmoid、tanh；损失课的 softmax、sigmoid 输出也是激活。大模型 FFN 主流 SwiGLU；自动驾驶感知的 CNN 骨干多用 ReLU/SiLU（如 YOLO 系），部署时 ReLU 量化和算子支持最友好。"
             }
           ],
           "quiz": [
@@ -1604,6 +2695,28 @@
               ],
               "answer": 1,
               "explain": "线性变换的复合仍是线性变换。"
+            },
+            {
+              "q": "tanh 的导数是？",
+              "options": [
+                "tanh(x)(1−tanh(x))",
+                "1+tanh²(x)",
+                "1−tanh²(x)",
+                "2σ(2x)"
+              ],
+              "answer": 2,
+              "explain": "由 tanh=2σ(2x)−1 求导可得 1−tanh²(x)，x=0 时最大为 1。"
+            },
+            {
+              "q": "ReLU 网络通常搭配哪种初始化？",
+              "options": [
+                "全零初始化",
+                "Xavier（方差 2/(fan_in+fan_out)）",
+                "方差固定 0.01",
+                "He（方差 2/fan_in）"
+              ],
+              "answer": 3,
+              "explain": "ReLU 把约一半输入置零，He 初始化把方差放大 2 倍以保持各层方差稳定。"
             }
           ],
           "interview": [
@@ -1634,10 +2747,17 @@
             "面试高频",
             "手推公式"
           ],
+          "keypoints": [
+            "反向梯度是逐层雅可比连乘，持续 <1 消失、>1 爆炸",
+            "初始化目标：前向激活和反向梯度的方差逐层不变",
+            "Xavier 方差 2/(nᵢₙ+nₒᵤₜ)，Kaiming 为 2/nᵢₙ",
+            "全零或全相同初始化无法打破对称，偏置置零没问题",
+            "残差恒等项让梯度直通，梯度裁剪只缩长度不改方向"
+          ],
           "blocks": [
             {
               "type": "heading",
-              "text": "问题从哪来"
+              "text": "为什么：梯度会消失或爆炸"
             },
             {
               "type": "formula",
@@ -1677,12 +2797,120 @@
               "caption": "只过 4 层，传到第 1 层的梯度只剩约 6%"
             },
             {
+              "type": "bullets",
+              "items": [
+                "深网是逐层连乘：每层尺度因子 a，L 层后约为 aᴸ",
+                "a=1.1 过 50 层约 117 倍；a=0.9 过 50 层只剩约 0.5%",
+                "sigmoid 导数最大只有 0.25，饱和区接近 0，深层必消失",
+                "初始化尺度过大或过小、RNN 长时间步都会放大这个问题",
+                "学习率过大、数据异常值常触发梯度爆炸和 loss NaN"
+              ]
+            },
+            {
               "type": "heading",
-              "text": "初始化的原则"
+              "text": "核心原理：让方差逐层不变"
             },
             {
               "type": "text",
               "text": "目标：前向时每层输出的方差不变，反向时梯度的方差也不变。信号既不放大，也不衰减。"
+            },
+            {
+              "type": "diagram",
+              "title": "方差在一层里怎么变化",
+              "nodes": [
+                {
+                  "id": "x",
+                  "label": "输入 x\nVar = v",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray",
+                  "span": 2
+                },
+                {
+                  "id": "lin",
+                  "label": "线性 y = Wx\n×n_in·Var(W)",
+                  "row": 1,
+                  "col": 0,
+                  "color": "blue",
+                  "span": 2
+                },
+                {
+                  "id": "act",
+                  "label": "ReLU\n二阶矩 ×½",
+                  "row": 2,
+                  "col": 0,
+                  "color": "orange",
+                  "span": 2
+                },
+                {
+                  "id": "nx",
+                  "label": "下一层输入\nVar ≈ v",
+                  "row": 3,
+                  "col": 0,
+                  "color": "accent",
+                  "span": 2
+                },
+                {
+                  "id": "kai",
+                  "label": "Kaiming\nVar(W)=2/n_in",
+                  "row": 1,
+                  "col": 3,
+                  "color": "green"
+                },
+                {
+                  "id": "one",
+                  "label": "两个因子相乘\n= 1",
+                  "row": 3,
+                  "col": 3,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "x",
+                  "to": "lin"
+                },
+                {
+                  "from": "lin",
+                  "to": "act"
+                },
+                {
+                  "from": "act",
+                  "to": "nx"
+                },
+                {
+                  "from": "kai",
+                  "to": "lin",
+                  "label": "代入",
+                  "dashed": true
+                },
+                {
+                  "from": "kai",
+                  "to": "one",
+                  "label": "抵消 ½"
+                }
+              ],
+              "caption": "线性层把方差乘 n_in·Var(W)，ReLU 再减半；Kaiming 让乘积恰好为 1"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "权重全零或全相同会让同层神经元完全对称，梯度也一样，永远学到相同的东西。偏置初始化为 0 没问题。"
+            },
+            {
+              "type": "heading",
+              "text": "公式推导：Xavier 与 Kaiming"
+            },
+            {
+              "type": "steps",
+              "items": [
+                "设 yᵢ = Σⱼ Wᵢⱼxⱼ，共 n_in 项，W 与 x 独立且 W 零均值",
+                "则 Var(yᵢ) = n_in · Var(W) · E[x²]",
+                "x = ReLU(y_prev)，y_prev 关于 0 对称，所以 E[x²] = ½Var(y_prev)",
+                "要求 Var(y) = Var(y_prev)，得 n_in · Var(W) · ½ = 1",
+                "所以 Var(W) = 2/n_in，std = √(2/n_in)",
+                "反向对梯度做同样推导得 2/n_out，对应 PyTorch 的 mode='fan_out'"
+              ]
             },
             {
               "type": "formula",
@@ -1700,6 +2928,14 @@
                 "ReLU 把约一半输出置 0，方差减半，所以乘 2 补偿",
                 "适用 ReLU 系激活"
               ]
+            },
+            {
+              "type": "text",
+              "text": "Xavier 的来历：tanh 在 0 附近近似线性，E[x²] ≈ Var(x)。前向要求 n_in·Var(W)=1，反向要求 n_out·Var(W)=1，两者取折中得 2/(n_in+n_out)。用均匀分布 U(−a, a) 时方差为 a²/3，所以 a = √(6/(n_in+n_out))。"
+            },
+            {
+              "type": "heading",
+              "text": "变体对比：不同场景的初始化"
             },
             {
               "type": "table",
@@ -1728,17 +2964,27 @@
                   "N(0, 0.02²)",
                   "0.0004",
                   "GPT 类模型"
+                ],
+                [
+                  "LeCun",
+                  "1/nᵢₙ",
+                  "SELU"
+                ],
+                [
+                  "正交初始化",
+                  "WᵀW = I",
+                  "RNN、深层线性"
                 ]
               ]
             },
             {
               "type": "tip",
-              "kind": "warn",
-              "text": "权重全零或全相同会让同层神经元完全对称，梯度也一样，永远学到相同的东西。偏置初始化为 0 没问题。"
+              "kind": "insight",
+              "text": "深残差网络还会专门缩小残差分支：GPT-2 把残差输出投影的权重乘 1/√N（N 为残差层数）；ResNet 常把每个残差块最后一个 BN 的 γ 初始化为 0，让块一开始近似恒等映射。"
             },
             {
               "type": "heading",
-              "text": "缓解梯度问题的手段"
+              "text": "工程实践：初始化之外的手段"
             },
             {
               "type": "diagram",
@@ -1858,6 +3104,29 @@
               "type": "tip",
               "kind": "insight",
               "text": "残差 y = x + F(x) 的雅可比是 I + ∂F/∂x，恒等项让梯度可以直通浅层，这是能训练上百层网络的关键。"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "PyTorch nn.Linear/Conv 默认权重约为 U(±1/√n_in)，ReLU 深网可显式改 Kaiming",
+                "GPT、BERT 类常用 N(0, 0.02²)，偏置和 LN 的 β 置 0、γ 置 1",
+                "LLM 常用全局梯度裁剪 c = 1.0，再加 lr warmup",
+                "排查：打印每层激活 std 和梯度范数，逐层看是否持续变大或变小",
+                "裁剪只需对全部梯度求一次范数，计算开销相对一次反传可忽略"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "混合精度用 GradScaler 时，梯度是放大过的。必须先 scaler.unscale_(optimizer)，再 clip_grad_norm_，最后 scaler.step；顺序反了阈值就失效。"
+            },
+            {
+              "type": "heading",
+              "text": "小结与联系"
+            },
+            {
+              "type": "text",
+              "text": "前接反传（连乘从哪来）和激活（ReLU 带来系数 2、sigmoid 导数 ≤0.25）；后接正则归一化（BN/LN 进一步稳住尺度）、CNN 的 ResNet、RNN 的门控。大模型里是 N(0,0.02²) 加残差缩放和裁剪；自动驾驶感知里骨干多用预训练权重，新加的检测头随机初始化。"
             }
           ],
           "quiz": [
@@ -1915,6 +3184,28 @@
               ],
               "answer": 1,
               "explain": "ReLU 后 E[x²] 只有输入方差的一半，乘 2 抵消。"
+            },
+            {
+              "q": "Xavier 用均匀分布 U(−a, a) 初始化时，a 等于？",
+              "options": [
+                "2/(n_in+n_out)",
+                "√(2/n_in)",
+                "√(6/(n_in+n_out))",
+                "1/n_in"
+              ],
+              "answer": 2,
+              "explain": "U(−a,a) 方差为 a²/3，令其等于 2/(n_in+n_out)，得 a = √(6/(n_in+n_out))。"
+            },
+            {
+              "q": "混合精度训练用 GradScaler 时，梯度裁剪应放在哪一步？",
+              "options": [
+                "optimizer.step 之后",
+                "backward 之前",
+                "任意位置都一样",
+                "unscale_ 之后、step 之前"
+              ],
+              "answer": 3,
+              "explain": "backward 后梯度是放大过的，先 unscale_ 还原真实尺度，再裁剪，再 step。"
             }
           ],
           "interview": [
@@ -1951,10 +3242,17 @@
             "面试高频",
             "概念辨析"
           ],
+          "keypoints": [
+            "Inverted Dropout 训练时除以 1−p，推理时不丢弃",
+            "Adam 下 L2 正则不等于权重衰减，应使用解耦的 AdamW",
+            "BN 跨 batch 统计，推理用滑动均值；LN 按 token 统计",
+            "RMSNorm 去掉减均值和 β，是 LLM 的默认归一化",
+            "Pre-LN 残差主干上没有归一化，深层训练更稳"
+          ],
           "blocks": [
             {
               "type": "heading",
-              "text": "过拟合与正则化"
+              "text": "为什么：过拟合与尺度漂移"
             },
             {
               "type": "bullets",
@@ -1966,8 +3264,12 @@
               ]
             },
             {
+              "type": "text",
+              "text": "归一化解决另一类问题：前面层的参数一变，后面层输入的尺度就跟着漂移，激活容易饱和，学习率很难调。把每层输入拉回固定尺度，就能用更大学习率、训练更稳。BN 原文归因于“内部协变量偏移”，后续研究认为更主要的作用是让损失曲面更平滑。"
+            },
+            {
               "type": "heading",
-              "text": "Dropout"
+              "text": "核心原理：随机丢弃与统一尺度"
             },
             {
               "type": "formula",
@@ -1983,23 +3285,6 @@
               "type": "tip",
               "kind": "insight",
               "text": "Dropout 相当于训练大量共享权重的子网络，推理时近似取平均；也能减少神经元之间的共适应。LLM 预训练数据量大，常把 dropout 设为 0。"
-            },
-            {
-              "type": "heading",
-              "text": "权重衰减"
-            },
-            {
-              "type": "formula",
-              "text": "L' = L + (λ/2)‖θ‖² ⇒ θ ← θ − η(∇L + λθ)",
-              "explain": [
-                "λ：衰减系数",
-                "每步把参数按比例往 0 拉",
-                "SGD 下 L2 正则与权重衰减等价；Adam 下不等价，应使用 AdamW"
-              ]
-            },
-            {
-              "type": "heading",
-              "text": "归一化"
             },
             {
               "type": "formula",
@@ -2116,6 +3401,39 @@
               ]
             },
             {
+              "type": "heading",
+              "text": "公式推导：权重衰减与 BN"
+            },
+            {
+              "type": "formula",
+              "text": "L' = L + (λ/2)‖θ‖² ⇒ θ ← θ − η(∇L + λθ)",
+              "explain": [
+                "λ：衰减系数",
+                "每步把参数按比例往 0 拉",
+                "SGD 下 L2 正则与权重衰减等价；Adam 下不等价，应使用 AdamW"
+              ]
+            },
+            {
+              "type": "steps",
+              "items": [
+                "Adam 更新：θ ← θ − η·m̂ / (√v̂ + ε)",
+                "L2 正则把 λθ 加进梯度 g，它会进入 m 和 v",
+                "于是衰减项也被 √v̂ 除：梯度大的参数反而衰减得少",
+                "AdamW 把衰减移出梯度：θ ← θ − η(m̂/(√v̂+ε) + λθ)",
+                "每个参数按同一比例衰减，与梯度尺度解耦"
+              ]
+            },
+            {
+              "type": "steps",
+              "items": [
+                "训练：对每个通道在 (N, H, W) 上求 μ_B、σ²_B",
+                "用 μ_B、σ²_B 归一化，再乘 γ、加 β",
+                "同时更新滑动均值：μ_run ← (1−m)·μ_run + m·μ_B，PyTorch 默认 m = 0.1",
+                "推理：改用 μ_run、σ²_run，整层退化为固定的逐通道仿射",
+                "固定仿射可以折叠进前一层卷积的权重和偏置，推理零开销"
+              ]
+            },
+            {
               "type": "formula",
               "text": "RMSNorm：y = γ · x / √(mean(x²) + ε)",
               "explain": [
@@ -2123,6 +3441,10 @@
                 "少一次归约，更快",
                 "LLaMA、Qwen 等 LLM 的默认选择"
               ]
+            },
+            {
+              "type": "heading",
+              "text": "变体对比：BN / LN / RMSNorm"
             },
             {
               "type": "table",
@@ -2267,9 +3589,39 @@
               "caption": "Pre-LN 的残差路径上没有归一化，梯度可直通，训练更稳"
             },
             {
+              "type": "text",
+              "text": "其他常用正则：标签平滑把目标改成 (1−ε)·onehot + ε/K，ε 常取 0.1；Mixup、CutMix 混合样本做增强；DropPath（随机深度）随机跳过整个残差分支，ViT 类模型常用；早停按验证集挑 ckpt。"
+            },
+            {
+              "type": "heading",
+              "text": "工程实践：超参与坑"
+            },
+            {
               "type": "tip",
               "kind": "warn",
               "text": "BN 训练时用当前 batch 的统计，推理时用滑动平均。batch 很小或忘记 model.eval() 都会让结果出错。"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "AdamW 的 weight_decay：LLM 预训练常取 0.1，ViT 类常取 0.05",
+                "偏置和 Norm 的 γ、β 一般不做权重衰减，需单独分参数组",
+                "Dropout：BERT 取 0.1，LLM 预训练常设 0",
+                "每卡 batch 很小时 BN 统计噪声大：用 SyncBN，或换 GN（常 32 组）",
+                "检测、分割微调常冻结 BN（FrozenBN），只用预训练统计量"
+              ]
+            },
+            {
+              "type": "text",
+              "text": "开销：LN/RMSNorm 参数只有 d 或 2d 个，FLOPs 可忽略，但要完整读写一遍激活，是访存受限算子。RMSNorm 少一次求均值；工程上常把它和残差相加融合成一个 kernel 来省带宽。"
+            },
+            {
+              "type": "heading",
+              "text": "小结与联系"
+            },
+            {
+              "type": "text",
+              "text": "前接初始化：归一化在训练中持续稳住尺度，弥补初始化只管第 0 步。和优化器课的 AdamW、CNN 课的 Conv-BN-ReLU、RNN 里的 LN 相连。大模型标配 Pre-LN + RMSNorm + AdamW；自动驾驶感知骨干多为 BN，部署时把 BN 折叠进卷积，混合精度下 Norm 常保留 FP32 计算。"
             }
           ],
           "quiz": [
@@ -2327,6 +3679,28 @@
               ],
               "answer": 0,
               "explain": "Pre-LN 的残差主干上没有 LN，深层梯度不易爆炸；代价是最终效果可能略差。"
+            },
+            {
+              "q": "AdamW 相比 Adam + L2 正则，关键区别是？",
+              "options": [
+                "去掉了偏差修正",
+                "不再使用二阶矩",
+                "衰减从梯度中解耦，不被 √v̂ 缩放",
+                "学习率自动调大"
+              ],
+              "answer": 2,
+              "explain": "L2 项进梯度会被 √v̂ 除；AdamW 直接减 ηλθ，所有参数按同一比例衰减。"
+            },
+            {
+              "q": "标签平滑 ε=0.1、共 K=10 类，正确类的目标概率是？",
+              "options": [
+                "0.9",
+                "1.0",
+                "0.99",
+                "0.91"
+              ],
+              "answer": 3,
+              "explain": "(1−ε) + ε/K = 0.9 + 0.01 = 0.91，其余每类 0.01。"
             }
           ],
           "interview": [
@@ -2363,10 +3737,21 @@
             "面试高频",
             "复杂度计算"
           ],
+          "keypoints": [
+            "卷积靠局部连接和权值共享，参数量与输入尺寸无关",
+            "输出尺寸 ⌊(H+2P−K)/S⌋+1，参数量 K²·Cᵢ·Cₒ+Cₒ",
+            "感受野逐层加 (K−1)×前面各层 stride 之积",
+            "小核堆叠：同感受野参数更少、非线性更多",
+            "深度可分离和 1×1 卷积大幅省计算，残差让深网可训"
+          ],
           "blocks": [
             {
               "type": "heading",
-              "text": "卷积的核心思想"
+              "text": "为什么：全连接处理图像太贵"
+            },
+            {
+              "type": "text",
+              "text": "把 224×224×3 的图直接拉平接全连接，输入就有 150,528 维，只接 1000 个隐藏单元就要约 1.5 亿参数。而且拉平丢掉了空间结构，物体平移几个像素，网络就得重新学。"
             },
             {
               "type": "bullets",
@@ -2379,7 +3764,89 @@
             },
             {
               "type": "heading",
-              "text": "输出尺寸与参数量"
+              "text": "核心原理：滑动窗口点积"
+            },
+            {
+              "type": "diagram",
+              "title": "一层卷积怎么算",
+              "nodes": [
+                {
+                  "id": "in",
+                  "label": "输入特征图\nH×W×Cᵢₙ",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray",
+                  "span": 2
+                },
+                {
+                  "id": "k",
+                  "label": "Cₒᵤₜ 个卷积核\n每个 K×K×Cᵢₙ",
+                  "row": 0,
+                  "col": 3,
+                  "color": "purple"
+                },
+                {
+                  "id": "win",
+                  "label": "取局部窗口\nK×K×Cᵢₙ",
+                  "row": 1,
+                  "col": 0,
+                  "color": "blue",
+                  "span": 2
+                },
+                {
+                  "id": "mac",
+                  "label": "逐元素乘加\n+ 偏置",
+                  "row": 2,
+                  "col": 0,
+                  "color": "orange",
+                  "span": 2
+                },
+                {
+                  "id": "slide",
+                  "label": "按 stride 滑动\n遍历所有位置",
+                  "row": 3,
+                  "col": 0,
+                  "color": "blue",
+                  "span": 2
+                },
+                {
+                  "id": "o",
+                  "label": "输出特征图\nH'×W'×Cₒᵤₜ",
+                  "row": 4,
+                  "col": 0,
+                  "color": "accent",
+                  "span": 2
+                }
+              ],
+              "edges": [
+                {
+                  "from": "in",
+                  "to": "win"
+                },
+                {
+                  "from": "win",
+                  "to": "mac"
+                },
+                {
+                  "from": "k",
+                  "to": "mac",
+                  "label": "共享权重",
+                  "dashed": true
+                },
+                {
+                  "from": "mac",
+                  "to": "slide"
+                },
+                {
+                  "from": "slide",
+                  "to": "o"
+                }
+              ],
+              "caption": "局部性和权值共享是 CNN 的归纳偏置，小数据下通常比 ViT 好训"
+            },
+            {
+              "type": "heading",
+              "text": "公式推导：尺寸、参数与感受野"
             },
             {
               "type": "formula",
@@ -2403,11 +3870,7 @@
             {
               "type": "tip",
               "kind": "interview",
-              "text": "例：3×3 卷积，64→128 通道，参数量 = 3×3×64×128 + 128 = 73,856。"
-            },
-            {
-              "type": "heading",
-              "text": "感受野"
+              "text": "例：3×3 卷积，64→128 通道，参数量 = 3×3×64×128 + 128 = 73,856。若输出 56×56，乘加 = 73,728 × 3,136 ≈ 2.31 亿次，按乘加×2 约 0.46 GFLOPs。"
             },
             {
               "type": "formula",
@@ -2422,6 +3885,16 @@
             {
               "type": "text",
               "text": "两个 3×3 卷积（stride 1）的感受野是 5×5，三个是 7×7。小核堆叠参数更少，非线性更多。"
+            },
+            {
+              "type": "steps",
+              "items": [
+                "ResNet 起手：7×7 s2 卷积 → 3×3 s2 池化 → 3×3 s1 卷积",
+                "第 1 层：RF = 1 + (7−1)×1 = 7，累计 stride 变为 2",
+                "第 2 层：RF = 7 + (3−1)×2 = 11，累计 stride 变为 4",
+                "第 3 层：RF = 11 + (3−1)×4 = 19",
+                "结论：下采样越早，后面每层扩大感受野越快"
+              ]
             },
             {
               "type": "bars",
@@ -2446,6 +3919,63 @@
               ],
               "unit": "×C²",
               "caption": "VGG 用 3×3 堆叠代替大核"
+            },
+            {
+              "type": "heading",
+              "text": "变体对比：卷积家族"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "类型",
+                "特点",
+                "参数量"
+              ],
+              "rows": [
+                [
+                  "标准卷积",
+                  "全通道混合",
+                  "K²·Cᵢ·Cₒ"
+                ],
+                [
+                  "深度可分离",
+                  "逐通道 + 1×1",
+                  "K²·Cᵢ + Cᵢ·Cₒ"
+                ],
+                [
+                  "1×1 卷积",
+                  "只做通道变换",
+                  "Cᵢ·Cₒ"
+                ],
+                [
+                  "空洞卷积",
+                  "扩大感受野",
+                  "同标准卷积"
+                ],
+                [
+                  "分组卷积",
+                  "通道分 g 组",
+                  "K²·Cᵢ·Cₒ/g"
+                ]
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "深度可分离 / 标准 = 1/Cₒ + 1/K²",
+              "explain": [
+                "分子：K²·Cᵢ（逐通道）+ Cᵢ·Cₒ（1×1）",
+                "分母：K²·Cᵢ·Cₒ",
+                "例：K=3、Cₒ=256 → 约 0.115，计算量降到约 1/9",
+                "MobileNet 系列的核心"
+              ]
+            },
+            {
+              "type": "text",
+              "text": "空洞卷积在核元素之间插空，dilation=d 时等效核为 K + (K−1)(d−1)，3×3、d=2 相当于 5×5，参数不变；常用于分割。转置卷积做上采样，易出棋盘格，常换成插值 + 卷积。"
+            },
+            {
+              "type": "heading",
+              "text": "工程实践：ResNet 与部署"
             },
             {
               "type": "diagram",
@@ -2520,44 +4050,31 @@
               "caption": "输出 = ReLU(x + F(x))，网络只需学习残差 F"
             },
             {
-              "type": "table",
-              "headers": [
-                "类型",
-                "特点",
-                "参数量"
-              ],
-              "rows": [
-                [
-                  "标准卷积",
-                  "全通道混合",
-                  "K²·Cᵢ·Cₒ"
-                ],
-                [
-                  "深度可分离",
-                  "逐通道 + 1×1",
-                  "K²·Cᵢ + Cᵢ·Cₒ"
-                ],
-                [
-                  "1×1 卷积",
-                  "只做通道变换",
-                  "Cᵢ·Cₒ"
-                ],
-                [
-                  "空洞卷积",
-                  "扩大感受野",
-                  "同标准卷积"
-                ],
-                [
-                  "分组卷积",
-                  "通道分 g 组",
-                  "K²·Cᵢ·Cₒ/g"
-                ]
+              "type": "text",
+              "text": "Bottleneck（ResNet-50 起）：1×1 把 256 降到 64，3×3 在 64 通道上算，1×1 再升回 256，参数约 7 万；两个 256 通道的 3×3 约 118 万，差约 17 倍。"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "卷积后紧跟 BN 时设 bias=False，偏置会被 BN 的 β 吸收",
+                "通道数取 8 的倍数，配合 channels_last 更利于 Tensor Core",
+                "深度可分离 FLOPs 少但访存占比高，GPU 上实际加速常小于 FLOPs 比例",
+                "激活显存 ∝ B·C·H·W，高分辨率的浅层占大头",
+                "输入尺寸固定时开 cudnn.benchmark，让 cuDNN 选最快算法"
               ]
             },
             {
               "type": "tip",
               "kind": "insight",
               "text": "自动驾驶 BEV 感知、具身智能的视觉编码器仍常用 CNN 骨干（ResNet、ConvNeXt），或与 ViT 混合使用。"
+            },
+            {
+              "type": "heading",
+              "text": "小结与联系"
+            },
+            {
+              "type": "text",
+              "text": "前接初始化（Kaiming 就是为 ReLU 卷积网提出）和正则归一化（Conv-BN-ReLU）；后接 RNN（序列上的权值共享）和混合精度。ResNet 的残差思想延续到 Transformer。自动驾驶 BEV 感知仍用 ResNet 等骨干提图像特征，大模型的 ViT 则用一个大步长卷积做 patch 切分。"
             }
           ],
           "quiz": [
@@ -2615,6 +4132,39 @@
               ],
               "answer": 1,
               "explain": "1×1 卷积相当于在每个像素上做全连接，用于升降维和通道融合。"
+            },
+            {
+              "q": "3×3 空洞卷积、dilation=2，等效核大小是？",
+              "options": [
+                "3×3",
+                "7×7",
+                "5×5",
+                "9×9"
+              ],
+              "answer": 2,
+              "explain": "K + (K−1)(d−1) = 3 + 2 = 5，参数量仍是 3×3 的。"
+            },
+            {
+              "q": "7×7 s2 卷积 → 3×3 s2 池化 → 3×3 s1 卷积，感受野是？",
+              "options": [
+                "11",
+                "13",
+                "15",
+                "19"
+              ],
+              "answer": 3,
+              "explain": "1+6×1=7，7+2×2=11，11+2×4=19。"
+            },
+            {
+              "q": "卷积后紧跟 BN 时常设 bias=False，原因是？",
+              "options": [
+                "偏置会被 BN 减均值抵消，β 已能替代",
+                "偏置会导致梯度爆炸",
+                "BN 不支持偏置输入",
+                "为了增大感受野"
+              ],
+              "answer": 0,
+              "explain": "BN 先减去均值，卷积偏置被抵消，再由 β 提供偏移，偏置是冗余参数。"
             }
           ],
           "interview": [
@@ -2645,10 +4195,33 @@
             "面试高频",
             "结构图"
           ],
+          "keypoints": [
+            "RNN 跨时间步共享参数，BPTT 连乘导致梯度消失或爆炸",
+            "LSTM 三门 + 细胞状态加法更新，∂cₜ/∂cₜ₋₁ = fₜ",
+            "GRU 两门、无独立细胞状态，参数约为 LSTM 的 3/4",
+            "LSTM 参数量 4·(h·(h+x)+h)，h=x=256 约 52.5 万",
+            "工程上用梯度裁剪、遗忘门偏置 1、打包变长序列"
+          ],
           "blocks": [
             {
               "type": "heading",
-              "text": "RNN"
+              "text": "为什么需要循环结构"
+            },
+            {
+              "type": "text",
+              "text": "语音、文本、轨迹都是**变长序列**，后一时刻依赖前面的内容。MLP 输入维度固定，也记不住历史。RNN 用一个隐状态 h 当「记忆」，每读一个输入就更新一次，同一组参数在所有时间步复用，所以能处理任意长度。"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "反向时梯度要连乘 W_h 和 tanh'，时间步多时消失或爆炸",
+                "难以学到长程依赖",
+                "必须按时间串行计算，训练难以并行"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "核心原理：循环与门控"
             },
             {
               "type": "formula",
@@ -2766,35 +4339,8 @@
               "caption": "每一步共享 W_h、W_x，沿时间反向传播（BPTT）"
             },
             {
-              "type": "bullets",
-              "items": [
-                "反向时梯度要连乘 W_h 和 tanh'，时间步多时消失或爆炸",
-                "难以学到长程依赖",
-                "必须按时间串行计算，训练难以并行"
-              ]
-            },
-            {
-              "type": "heading",
-              "text": "LSTM"
-            },
-            {
-              "type": "formula",
-              "text": "fₜ = σ(W_f[hₜ₋₁, xₜ])，iₜ = σ(W_i[…])，oₜ = σ(W_o[…])",
-              "explain": [
-                "f：遗忘门，决定保留多少旧记忆",
-                "i：输入门，决定写入多少新信息",
-                "o：输出门，决定输出多少",
-                "σ 输出在 (0,1)，起开关作用；偏置省略"
-              ]
-            },
-            {
-              "type": "formula",
-              "text": "c̃ₜ = tanh(W_c[hₜ₋₁, xₜ])，cₜ = fₜ⊙cₜ₋₁ + iₜ⊙c̃ₜ，hₜ = oₜ⊙tanh(cₜ)",
-              "explain": [
-                "c：细胞状态，长期记忆",
-                "c̃：候选记忆",
-                "⊙：逐元素乘"
-              ]
+              "type": "text",
+              "text": "LSTM 的直觉：在 h 之外再开一条**细胞状态 c** 当「传送带」。三个门像阀门，遗忘门决定擦掉多少旧内容，输入门决定写入多少新内容，输出门决定这一步对外暴露多少。"
             },
             {
               "type": "diagram",
@@ -2916,9 +4462,129 @@
               ]
             },
             {
+              "type": "heading",
+              "text": "公式推导：梯度为何消失"
+            },
+            {
+              "type": "formula",
+              "text": "fₜ = σ(W_f[hₜ₋₁, xₜ])，iₜ = σ(W_i[…])，oₜ = σ(W_o[…])",
+              "explain": [
+                "f：遗忘门，决定保留多少旧记忆",
+                "i：输入门，决定写入多少新信息",
+                "o：输出门，决定输出多少",
+                "σ 输出在 (0,1)，起开关作用；偏置省略"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "c̃ₜ = tanh(W_c[hₜ₋₁, xₜ])，cₜ = fₜ⊙cₜ₋₁ + iₜ⊙c̃ₜ，hₜ = oₜ⊙tanh(cₜ)",
+              "explain": [
+                "c：细胞状态，长期记忆",
+                "c̃：候选记忆",
+                "⊙：逐元素乘"
+              ]
+            },
+            {
+              "type": "steps",
+              "items": [
+                "BPTT：∂L/∂h₁ = ∂L/∂h_T · Π_{t=2..T} ∂hₜ/∂hₜ₋₁，T−1 个雅可比连乘",
+                "RNN 每一步：∂hₜ/∂hₜ₋₁ = diag(1 − hₜ²)·W_h，其中 tanh' = 1 − hₜ² ≤ 1",
+                "若 W_h 最大奇异值 < 1，连乘的范数按指数衰减，远处梯度消失",
+                "最大奇异值 > 1 是梯度爆炸的必要条件，长序列上可能指数放大",
+                "LSTM 细胞路径：∂cₜ/∂cₜ₋₁ = diag(fₜ)（忽略经 h 的间接路径），只乘门值不乘 W_h",
+                "fₜ ≈ 1 时这条路径几乎不衰减，长程梯度得以保留"
+              ]
+            },
+            {
               "type": "tip",
               "kind": "insight",
               "text": "cₜ = f⊙cₜ₋₁ + … 是加法更新，f≈1 时梯度几乎无损地沿细胞状态回传，和残差连接是同一个思路。"
+            },
+            {
+              "type": "heading",
+              "text": "变体对比：GRU 与 Transformer"
+            },
+            {
+              "type": "formula",
+              "text": "zₜ = σ(W_z[hₜ₋₁, xₜ])，rₜ = σ(W_r[…])，h̃ₜ = tanh(W[rₜ⊙hₜ₋₁, xₜ])，hₜ = (1−zₜ)⊙hₜ₋₁ + zₜ⊙h̃ₜ",
+              "explain": [
+                "zₜ：更新门，控制新旧状态的插值比例",
+                "rₜ：重置门，控制候选状态看多少旧状态",
+                "h̃ₜ：候选隐状态",
+                "三组权重，参数量约为同尺寸 LSTM 的 3/4",
+                "z 与 1−z 的位置各文献、框架约定不同，PyTorch 是 hₜ = (1−z)⊙h̃ + z⊙hₜ₋₁"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "GRU 单元",
+              "nodes": [
+                {
+                  "id": "in",
+                  "label": "[hₜ₋₁, xₜ]",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray",
+                  "span": 4
+                },
+                {
+                  "id": "r",
+                  "label": "重置门 r",
+                  "row": 1,
+                  "col": 0,
+                  "color": "orange",
+                  "span": 2
+                },
+                {
+                  "id": "z",
+                  "label": "更新门 z",
+                  "row": 1,
+                  "col": 2,
+                  "color": "orange",
+                  "span": 2
+                },
+                {
+                  "id": "n",
+                  "label": "候选 h̃ₜ\ntanh(·)",
+                  "row": 2,
+                  "col": 0,
+                  "color": "blue",
+                  "span": 2
+                },
+                {
+                  "id": "h",
+                  "label": "hₜ = 旧状态与\n候选的插值",
+                  "row": 3,
+                  "col": 0,
+                  "color": "green",
+                  "span": 4
+                }
+              ],
+              "edges": [
+                {
+                  "from": "in",
+                  "to": "r"
+                },
+                {
+                  "from": "in",
+                  "to": "z"
+                },
+                {
+                  "from": "r",
+                  "to": "n",
+                  "label": "r⊙hₜ₋₁"
+                },
+                {
+                  "from": "n",
+                  "to": "h"
+                },
+                {
+                  "from": "z",
+                  "to": "h",
+                  "label": "插值权重"
+                }
+              ],
+              "caption": "GRU 把遗忘和写入合成一个更新门，没有独立细胞状态"
             },
             {
               "type": "table",
@@ -2951,6 +4617,10 @@
               ]
             },
             {
+              "type": "heading",
+              "text": "工程实践"
+            },
+            {
               "type": "tip",
               "kind": "interview",
               "text": "LSTM 一层参数量 = 4·(h·(h + x) + h)，4 对应 f、i、o、c̃ 四组权重。h = x = 256 时约 52.5 万。"
@@ -2958,9 +4628,39 @@
             {
               "type": "bullets",
               "items": [
+                "梯度爆炸：用 clip_grad_norm_ 按全局范数裁剪，阈值常在 1~5 之间按任务调",
+                "遗忘门偏置初始化为 1，训练初期默认「记住」，长程任务更易收敛",
+                "W_h 常用正交初始化，让连乘初期范数接近 1",
+                "变长 batch 用 pack_padded_sequence，避免 padding 参与计算和污染末状态",
+                "长序列用截断 BPTT：每 k 步断开梯度，隐状态 detach 后继续传",
+                "nn.LSTM 有 b_ih、b_hh 两套偏置，参数量 4·(h·(h+x)+2h)，比公式多 4h"
+              ]
+            },
+            {
+              "type": "text",
+              "text": "算力估算：单层 LSTM 每步每样本前向约 8h(h+x) FLOPs。h = x = 512、B = 64、T = 100 时约 27 GFLOPs。训练要缓存每步的 4 个门、c 和 h，约 B·T·6h 个数，fp32 约 79 MB/层。瓶颈常是串行的步数，而不是 FLOPs。"
+            },
+            {
+              "type": "heading",
+              "text": "小结与联系"
+            },
+            {
+              "type": "bullets",
+              "items": [
                 "序列建模主流已转向 Transformer",
                 "线性 RNN / 状态空间模型（Mamba、RWKV）重新流行：推理时状态大小固定",
                 "自动驾驶的轨迹预测、时序融合曾大量使用 LSTM/GRU"
+              ]
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "反传课：BPTT 就是链式法则沿时间展开，梯度消失/爆炸同源",
+                "初始化与正则归一化课：正交初始化、LayerNorm 适合 RNN，BatchNorm 难用在时间维",
+                "损失课：seq2seq 对每个时间步算交叉熵再求平均",
+                "大模型：Transformer 推理靠 KV cache 随长度增长，RNN/SSM 状态固定",
+                "CNN 课：CNN 在空间上共享卷积核，RNN 在时间上共享 W_h、W_x",
+                "自动驾驶：时序 BEV 融合把上一帧特征当隐状态，思路与 RNN 一致"
               ]
             }
           ],
@@ -3019,6 +4719,39 @@
               ],
               "answer": 1,
               "explain": "hₜ 依赖 hₜ₋₁，必须串行；推理时 RNN 状态固定，反而省显存。"
+            },
+            {
+              "q": "GRU 中决定新旧状态插值比例的是？",
+              "options": [
+                "重置门",
+                "输出门",
+                "更新门",
+                "遗忘门"
+              ],
+              "answer": 2,
+              "explain": "更新门 z 控制 hₜ₋₁ 与候选 h̃ₜ 的插值；重置门只影响候选的计算。"
+            },
+            {
+              "q": "训练 LSTM 时遗忘门偏置常初始化为？",
+              "options": [
+                "0",
+                "1",
+                "−5",
+                "10"
+              ],
+              "answer": 1,
+              "explain": "偏置 1 让初期 f≈σ(1)≈0.73，默认保留记忆，长程任务更易收敛。"
+            },
+            {
+              "q": "RNN 训练中出现梯度爆炸，最常用的处理是？",
+              "options": [
+                "梯度裁剪",
+                "增大学习率",
+                "去掉 tanh",
+                "加深层数"
+              ],
+              "answer": 0,
+              "explain": "按全局范数裁剪梯度，把更新步长限制在阈值内。"
             }
           ],
           "interview": [
@@ -3055,10 +4788,151 @@
             "面试高频",
             "手推公式"
           ],
+          "keypoints": [
+            "损失即负对数似然：高斯→MSE，拉普拉斯→L1，类别→CE",
+            "Huber 小误差二次、大误差线性，抗离群且处处可导",
+            "softmax+CE 对 logits 梯度为 p − y，融合实现保数值稳定",
+            "Focal 用 (1−p_t)^γ 压低易分样本，常用 γ=2、α=0.25",
+            "标签平滑 y=(1−ε)y+ε/K，缓解过度自信"
+          ],
           "blocks": [
             {
               "type": "heading",
-              "text": "回归损失"
+              "text": "为什么需要损失函数"
+            },
+            {
+              "type": "text",
+              "text": "优化器只认一个可导的标量。损失函数把「预测得好不好」翻译成这个标量和它的梯度。mAP、F1 这类评价指标通常不可导，训练时只能用可导的**代理损失**去逼近它们。"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "输出类型：连续值用回归损失，类别用交叉熵，排序/检索用对比损失",
+                "噪声情况：离群点多时，平方损失会被少数样本主导",
+                "样本分布：正负极不平衡时，易分负样本会淹没梯度",
+                "与指标一致：损失下降但指标不涨，常是两者不对齐"
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "核心原理：损失即负对数似然"
+            },
+            {
+              "type": "text",
+              "text": "多数损失都能从最大似然推出：假设 p(y|x) 的形式，取负对数就是损失。高斯假设得到 MSE，拉普拉斯假设得到 L1，伯努利得到 BCE，类别分布得到 CE。选损失就是在选噪声假设。"
+            },
+            {
+              "type": "diagram",
+              "title": "噪声假设 → 损失函数",
+              "nodes": [
+                {
+                  "id": "mle",
+                  "label": "最大似然估计\n最小化 −log p",
+                  "row": 0,
+                  "col": 0,
+                  "color": "accent",
+                  "span": 4
+                },
+                {
+                  "id": "g",
+                  "label": "高斯噪声",
+                  "row": 1,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "l",
+                  "label": "拉普拉斯\n噪声",
+                  "row": 1,
+                  "col": 1,
+                  "color": "gray"
+                },
+                {
+                  "id": "b",
+                  "label": "伯努利",
+                  "row": 1,
+                  "col": 2,
+                  "color": "gray"
+                },
+                {
+                  "id": "c",
+                  "label": "类别分布",
+                  "row": 1,
+                  "col": 3,
+                  "color": "gray"
+                },
+                {
+                  "id": "mse",
+                  "label": "MSE",
+                  "row": 2,
+                  "col": 0,
+                  "color": "blue"
+                },
+                {
+                  "id": "l1",
+                  "label": "L1",
+                  "row": 2,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "bce",
+                  "label": "BCE",
+                  "row": 2,
+                  "col": 2,
+                  "color": "orange"
+                },
+                {
+                  "id": "ce",
+                  "label": "CE",
+                  "row": 2,
+                  "col": 3,
+                  "color": "orange"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "mle",
+                  "to": "g"
+                },
+                {
+                  "from": "mle",
+                  "to": "l"
+                },
+                {
+                  "from": "mle",
+                  "to": "b"
+                },
+                {
+                  "from": "mle",
+                  "to": "c"
+                },
+                {
+                  "from": "g",
+                  "to": "mse",
+                  "label": "−log"
+                },
+                {
+                  "from": "l",
+                  "to": "l1",
+                  "label": "−log"
+                },
+                {
+                  "from": "b",
+                  "to": "bce",
+                  "label": "−log"
+                },
+                {
+                  "from": "c",
+                  "to": "ce",
+                  "label": "−log"
+                }
+              ],
+              "caption": "回归损失对应噪声分布，分类损失对应输出分布"
+            },
+            {
+              "type": "heading",
+              "text": "公式推导：回归与分类"
             },
             {
               "type": "formula",
@@ -3103,10 +4977,6 @@
               "caption": "x 为误差；L1 在 0 处不可导，Huber 在 0 附近是二次函数"
             },
             {
-              "type": "heading",
-              "text": "分类损失"
-            },
-            {
               "type": "formula",
               "text": "CE = −Σ_c y_c · log p_c，p = softmax(z)",
               "explain": [
@@ -3115,6 +4985,25 @@
                 "z：logits",
                 "二分类 BCE = −[y·log p + (1−y)·log(1−p)]"
               ]
+            },
+            {
+              "type": "steps",
+              "items": [
+                "softmax：p_j = e^{z_j} / Σ_k e^{z_k}",
+                "one-hot 标签下：CE = −log p_y = −z_y + log Σ_k e^{z_k}",
+                "对 logits 求导：∂CE/∂z_j = p_j − y_j，每一维都落在 [−1, 1]",
+                "对比 sigmoid + MSE：梯度多乘 σ'(z)，预测错得很离谱时 σ' ≈ 0，学不动",
+                "数值稳定：logsumexp(z) = m + log Σ e^{z_k − m}，m = max z，防止 exp 溢出"
+              ]
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "PyTorch 的 nn.CrossEntropyLoss 输入是 logits，内部已做 log_softmax。先手动 softmax 再传进去会算错。"
+            },
+            {
+              "type": "heading",
+              "text": "变体对比：不平衡与软标签"
             },
             {
               "type": "formula",
@@ -3144,6 +5033,15 @@
               "ymin": 0,
               "ymax": 4,
               "caption": "x 为 p_t；p_t > 0.6 时 Focal 几乎为 0，训练集中在难样本"
+            },
+            {
+              "type": "formula",
+              "text": "y_ls = (1 − ε)·y + ε / K",
+              "explain": [
+                "ε：平滑系数，常取 0.1",
+                "K：类别数",
+                "防止模型过度自信，改善概率校准"
+              ]
             },
             {
               "type": "table",
@@ -3182,15 +5080,16 @@
             },
             {
               "type": "heading",
-              "text": "标签平滑"
+              "text": "工程实践"
             },
             {
-              "type": "formula",
-              "text": "y_ls = (1 − ε)·y + ε / K",
-              "explain": [
-                "ε：平滑系数，常取 0.1",
-                "K：类别数",
-                "防止模型过度自信，改善概率校准"
+              "type": "bullets",
+              "items": [
+                "类别不平衡：CrossEntropyLoss 传 weight，BCEWithLogitsLoss 传 pos_weight",
+                "RetinaNet 把分类分支偏置初始化为 −log((1−π)/π)，π = 0.01，防止初期负样本损失过大",
+                "reduction 选 mean 还是 sum 会改变梯度量级，等效于改学习率",
+                "序列任务用 ignore_index（默认 −100）跳过 padding 位置",
+                "多任务损失量级差别大，需要手调权重或用不确定性加权"
               ]
             },
             {
@@ -3199,9 +5098,22 @@
               "text": "端到端规划常对轨迹点用 L1/L2，再加碰撞、越界等辅助损失；多模态轨迹用 winner-takes-all，只对离真值最近的那条回传回归损失。"
             },
             {
-              "type": "tip",
-              "kind": "warn",
-              "text": "PyTorch 的 nn.CrossEntropyLoss 输入是 logits，内部已做 log_softmax。先手动 softmax 再传进去会算错。"
+              "type": "text",
+              "text": "显存估算：大词表 CE 的 logits 很占显存。32768 个 token、词表 128k（Llama 3 为 128256），bf16 logits 约 32768 × 128256 × 2 B ≈ 8.4 GB，算 softmax 和梯度还要更多。常见做法是分块计算或用融合的 CE kernel。"
+            },
+            {
+              "type": "heading",
+              "text": "小结与联系"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "概率课：CE = H(y) + KL(y‖p)，标签固定时最小化 CE 等价于最小化 KL",
+                "激活与反传课：softmax/sigmoid 与 CE 配对，梯度化简为 p − y",
+                "指标课：损失是可导代理，最终要看 mAP、F1 等指标",
+                "大模型：预训练就是 next-token CE，困惑度 = exp(平均 CE)",
+                "自动驾驶：检测用 Focal + Smooth L1/GIoU，BEV 分割和占用常用 Focal 或加权 CE"
+              ]
             }
           ],
           "quiz": [
@@ -3259,6 +5171,39 @@
               ],
               "answer": 2,
               "explain": "它内部做 log_softmax + NLLLoss；传 log 概率应改用 NLLLoss。"
+            },
+            {
+              "q": "softmax + CE 对 logit zⱼ 的梯度是？",
+              "options": [
+                "pⱼ(1−pⱼ)",
+                "yⱼ / pⱼ",
+                "pⱼ − yⱼ",
+                "−log pⱼ"
+              ],
+              "answer": 2,
+              "explain": "CE = −z_y + logsumexp(z)，对 zⱼ 求导得 pⱼ − yⱼ。"
+            },
+            {
+              "q": "MSE 等价于哪种噪声假设下的最大似然？",
+              "options": [
+                "拉普拉斯",
+                "均匀",
+                "泊松",
+                "高斯"
+              ],
+              "answer": 3,
+              "explain": "高斯负对数似然去掉常数就是平方误差；拉普拉斯对应 L1。"
+            },
+            {
+              "q": "32768 个 token、词表 128256，bf16 logits 约占多少显存？",
+              "options": [
+                "0.8 GB",
+                "8.4 GB",
+                "84 GB",
+                "840 MB"
+              ],
+              "answer": 1,
+              "explain": "32768 × 128256 × 2 B ≈ 8.4 GB，所以大词表常分块算 CE。"
             }
           ],
           "interview": [
@@ -3289,10 +5234,25 @@
             "面试高频",
             "概念辨析"
           ],
+          "keypoints": [
+            "P = TP/(TP+FP) 查准，R = TP/(TP+FN) 查全",
+            "F1 是 P、R 的调和平均；F_β 中 β>1 更重召回",
+            "AUC = 随机正样本得分高于负样本的概率，与阈值无关",
+            "AP 是 PR 曲线下面积，mAP 对各类平均，COCO 再平均 IoU",
+            "极不平衡时看 PR/AP，别看 Accuracy"
+          ],
           "blocks": [
             {
               "type": "heading",
-              "text": "混淆矩阵"
+              "text": "为什么需要多种指标"
+            },
+            {
+              "type": "text",
+              "text": "损失用来训练，指标用来判断模型在业务上好不好。只看 Accuracy 会被类别比例误导：正负比 1:1000 时，全部猜负也有 99.9%。不同任务关心的错误不同，所以要按场景选指标。"
+            },
+            {
+              "type": "heading",
+              "text": "核心原理：混淆矩阵与阈值"
             },
             {
               "type": "table",
@@ -3336,8 +5296,121 @@
               "text": "阈值调高，Precision 升、Recall 降。障碍物检测更看重召回（漏检危险），同时要控制误检，避免幽灵刹车。"
             },
             {
+              "type": "diagram",
+              "title": "从得分到指标",
+              "nodes": [
+                {
+                  "id": "s",
+                  "label": "模型输出得分 s",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray",
+                  "span": 4
+                },
+                {
+                  "id": "fix",
+                  "label": "固定阈值 τ",
+                  "row": 1,
+                  "col": 0,
+                  "color": "blue",
+                  "span": 2
+                },
+                {
+                  "id": "sweep",
+                  "label": "扫描所有阈值",
+                  "row": 1,
+                  "col": 2,
+                  "color": "blue",
+                  "span": 2
+                },
+                {
+                  "id": "cm",
+                  "label": "一张混淆矩阵",
+                  "row": 2,
+                  "col": 0,
+                  "color": "purple",
+                  "span": 2
+                },
+                {
+                  "id": "roc",
+                  "label": "ROC 曲线",
+                  "row": 2,
+                  "col": 2,
+                  "color": "orange"
+                },
+                {
+                  "id": "pr",
+                  "label": "PR 曲线",
+                  "row": 2,
+                  "col": 3,
+                  "color": "orange"
+                },
+                {
+                  "id": "prf",
+                  "label": "P / R / F1",
+                  "row": 3,
+                  "col": 0,
+                  "color": "green",
+                  "span": 2
+                },
+                {
+                  "id": "auc",
+                  "label": "AUC",
+                  "row": 3,
+                  "col": 2,
+                  "color": "green"
+                },
+                {
+                  "id": "ap",
+                  "label": "AP",
+                  "row": 3,
+                  "col": 3,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "s",
+                  "to": "fix"
+                },
+                {
+                  "from": "s",
+                  "to": "sweep"
+                },
+                {
+                  "from": "fix",
+                  "to": "cm"
+                },
+                {
+                  "from": "sweep",
+                  "to": "roc",
+                  "label": "TPR/FPR"
+                },
+                {
+                  "from": "sweep",
+                  "to": "pr",
+                  "label": "P/R"
+                },
+                {
+                  "from": "cm",
+                  "to": "prf"
+                },
+                {
+                  "from": "roc",
+                  "to": "auc",
+                  "label": "面积"
+                },
+                {
+                  "from": "pr",
+                  "to": "ap",
+                  "label": "面积"
+                }
+              ],
+              "caption": "P/R/F1 依赖阈值；AUC、AP 汇总所有阈值"
+            },
+            {
               "type": "heading",
-              "text": "ROC 与 AUC"
+              "text": "公式推导：AUC、F_β 与 AP"
             },
             {
               "type": "bullets",
@@ -3349,8 +5422,22 @@
               ]
             },
             {
-              "type": "heading",
-              "text": "检测指标"
+              "type": "steps",
+              "items": [
+                "把 M 个正样本、N 个负样本按得分升序排名，秩为 1 … M+N",
+                "正样本 i 的秩 rᵢ 减去它在正样本内的名次，就是排在它下面的负样本数",
+                "求和：Σᵢ rᵢ − M(M+1)/2 = 排序正确的正负对数",
+                "除以总对数 M·N 即 AUC；同分取平均秩，相当于平局记 0.5",
+                "复杂度由排序决定，O((M+N)·log(M+N))"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "F_β = (1+β²)·P·R / (β²·P + R)",
+              "explain": [
+                "β：召回相对精确率的重要程度",
+                "β = 1 即 F1；β = 2 更看重召回；β = 0.5 更看重精确率"
+              ]
             },
             {
               "type": "formula",
@@ -3358,6 +5445,15 @@
               "explain": [
                 "A：预测框，B：真值框",
                 "取值 [0,1]，常以 0.5 作为匹配阈值"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "AP = Σₖ (Rₖ − Rₖ₋₁)·P_interp(Rₖ)，P_interp(r) = max_{r' ≥ r} P(r')",
+              "explain": [
+                "Rₖ：第 k 个召回点",
+                "P_interp：取右侧最大精确率，把 PR 曲线变成单调阶梯",
+                "COCO：在 r = 0, 0.01, …, 1 共 101 个点上取平均"
               ]
             },
             {
@@ -3426,24 +5522,8 @@
               "caption": "每个真值框只能匹配一次，重复检测记 FP"
             },
             {
-              "type": "bars",
-              "title": "不同 IoU 阈值下的 AP（示意）",
-              "items": [
-                {
-                  "label": "AP@0.5",
-                  "value": 62
-                },
-                {
-                  "label": "AP@0.75",
-                  "value": 45
-                },
-                {
-                  "label": "AP@[.5:.95]",
-                  "value": 41
-                }
-              ],
-              "unit": "%",
-              "caption": "COCO 主指标是 0.5 到 0.95 共 10 个阈值的平均"
+              "type": "heading",
+              "text": "变体对比"
             },
             {
               "type": "table",
@@ -3481,9 +5561,61 @@
               ]
             },
             {
+              "type": "bars",
+              "title": "不同 IoU 阈值下的 AP（示意）",
+              "items": [
+                {
+                  "label": "AP@0.5",
+                  "value": 62
+                },
+                {
+                  "label": "AP@0.75",
+                  "value": 45
+                },
+                {
+                  "label": "AP@[.5:.95]",
+                  "value": 41
+                }
+              ],
+              "unit": "%",
+              "caption": "COCO 主指标是 0.5 到 0.95 共 10 个阈值的平均"
+            },
+            {
+              "type": "heading",
+              "text": "工程实践"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "阈值在验证集上选，测试集只报告结果，避免把测试集调进模型",
+                "多类平均：macro 每类等权，micro 先汇总 TP/FP/FN；长尾数据两者差距大",
+                "检测先做 NMS 再算 mAP，同一真值的重复框记 FP",
+                "COCO 还按面积分 AP_S/M/L，每张图默认最多取 100 个检测",
+                "样本量很大时，AUC 可按分数分桶近似，避免全量排序"
+              ]
+            },
+            {
               "type": "tip",
               "kind": "interview",
               "text": "nuScenes 3D 检测用 NDS：mAP 加上平移、尺度、朝向、速度、属性 5 项误差的综合分。开环规划常看 L2 误差和碰撞率。"
+            },
+            {
+              "type": "text",
+              "text": "nuScenes 不用 IoU 匹配，而是在 BEV 上按中心距离 0.5/1/2/4 m 四个阈值匹配后求平均 mAP。NDS = [5·mAP + Σ(1 − min(1, mTP))] / 10，mTP 是 5 项真阳性误差，mAP 占一半权重。"
+            },
+            {
+              "type": "heading",
+              "text": "小结与联系"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "损失课：CE、Focal 是可导代理，F1、mAP 不可导，只用于评估和选模型",
+                "概率课：AUC 本身是一个概率，P(s正 > s负)",
+                "正则课：用验证集指标做早停和选 checkpoint",
+                "大模型：困惑度、pass@k、人工或模型打分的胜率",
+                "自动驾驶：检测看 mAP/NDS，占用看 mIoU，规划看 L2 误差和碰撞率"
+              ]
             }
           ],
           "quiz": [
@@ -3552,6 +5684,28 @@
               ],
               "answer": 0,
               "explain": "判为正的样本变少，更可靠但漏掉更多。"
+            },
+            {
+              "q": "F_β 中取 β = 2 表示？",
+              "options": [
+                "更看重精确率",
+                "P、R 等权",
+                "更看重召回率",
+                "与阈值无关"
+              ],
+              "answer": 2,
+              "explain": "β 越大召回权重越大，β = 1 才是等权的 F1。"
+            },
+            {
+              "q": "nuScenes 3D 检测判定 TP 的匹配依据是？",
+              "options": [
+                "3D IoU ≥ 0.5",
+                "BEV 中心距离阈值",
+                "2D IoU ≥ 0.7",
+                "置信度 > 0.5"
+              ],
+              "answer": 1,
+              "explain": "按 BEV 中心距离 0.5/1/2/4 m 匹配，再对四个阈值的 AP 求平均。"
             }
           ],
           "interview": [
@@ -3588,45 +5742,21 @@
             "面试高频",
             "训练工程"
           ],
+          "keypoints": [
+            "低精度计算、FP32 存储和更新：主权重与 Adam 状态保持 FP32",
+            "FP16 范围窄，用动态 loss scaling 防小梯度下溢",
+            "BF16 指数位同 FP32，一般不用缩放，但尾数只有 7 位",
+            "梯度累积 loss 除以 k，等效 batch = micro × k × 卡数",
+            "混合精度 Adam 每参数约 16 字节，7B 约 112 GB"
+          ],
           "blocks": [
             {
               "type": "heading",
-              "text": "浮点格式"
+              "text": "为什么要混合精度"
             },
             {
-              "type": "table",
-              "headers": [
-                "格式",
-                "指数/尾数位",
-                "最大值",
-                "用途"
-              ],
-              "rows": [
-                [
-                  "FP32",
-                  "8 / 23",
-                  "约 3.4e38",
-                  "主权重、优化器"
-                ],
-                [
-                  "FP16",
-                  "5 / 10",
-                  "65504",
-                  "计算，需缩放"
-                ],
-                [
-                  "BF16",
-                  "8 / 7",
-                  "同 FP32 量级",
-                  "LLM 训练主流"
-                ],
-                [
-                  "FP8",
-                  "E4M3 / E5M2",
-                  "448 / 57344",
-                  "H100 训练推理"
-                ]
-              ]
+              "type": "text",
+              "text": "FP32 训练每个数 4 字节。权重、梯度、激活都用 FP32 时，显存和带宽都是瓶颈。GPU 的 Tensor Core 对 FP16/BF16 矩阵乘的吞吐远高于 FP32，激活显存也能减半。"
             },
             {
               "type": "bars",
@@ -3657,8 +5787,41 @@
               "caption": "精度减半，显存和带宽也减半"
             },
             {
+              "type": "bars",
+              "title": "A100 稠密算力（SXM）",
+              "items": [
+                {
+                  "label": "FP32",
+                  "value": 19.5
+                },
+                {
+                  "label": "TF32",
+                  "value": 156
+                },
+                {
+                  "label": "FP16/BF16",
+                  "value": 312
+                }
+              ],
+              "unit": "TFLOPS",
+              "caption": "NVIDIA 官方规格，不含稀疏加速；实际利用率通常远低于峰值"
+            },
+            {
+              "type": "text",
+              "text": "但**纯 FP16** 训练会出问题：范围窄，大值上溢成 inf、小梯度下溢成 0；尾数只有 10 位，w 很大而更新量很小时，w + Δw 舍入后仍等于 w，参数更新不动；大规模求和误差会累积。混合精度的思路是：**低精度算，FP32 存和更新**。"
+            },
+            {
               "type": "heading",
-              "text": "混合精度训练流程"
+              "text": "核心原理：三件套"
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "FP32 主权重：更新在 FP32 上做，保住很小的更新量",
+                "低精度前向/反向：矩阵乘、卷积走 Tensor Core",
+                "loss scaling：FP16 时把 loss 放大 S 倍，防止小梯度下溢",
+                "敏感算子保持 FP32：autocast 按算子名单自动选择精度"
+              ]
             },
             {
               "type": "diagram",
@@ -3750,11 +5913,6 @@
               "caption": "有 inf/NaN 时跳过本步并减小 S；BF16 一般不需要缩放"
             },
             {
-              "type": "code",
-              "text": "scaler = torch.cuda.amp.GradScaler()\nfor step, (x, y) in enumerate(loader):\n    with torch.autocast(\"cuda\", dtype=torch.float16):\n        loss = model(x, y) / accum     # 梯度累积: 除以累积步数\n    scaler.scale(loss).backward()\n    if (step + 1) % accum == 0:\n        scaler.unscale_(opt)           # 先还原梯度再裁剪\n        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)\n        scaler.step(opt)               # 有 inf 时自动跳过\n        scaler.update()\n        opt.zero_grad(set_to_none=True)",
-              "lang": "python"
-            },
-            {
               "type": "tip",
               "kind": "insight",
               "text": "BF16 指数位与 FP32 相同，几乎不会溢出，一般不需要 loss scaling；代价是尾数只有 7 位，精度比 FP16 低。"
@@ -3766,7 +5924,62 @@
             },
             {
               "type": "heading",
-              "text": "梯度累积"
+              "text": "公式推导：浮点格式与损失缩放"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "格式",
+                "指数/尾数位",
+                "最大值",
+                "用途"
+              ],
+              "rows": [
+                [
+                  "FP32",
+                  "8 / 23",
+                  "约 3.4e38",
+                  "主权重、优化器"
+                ],
+                [
+                  "FP16",
+                  "5 / 10",
+                  "65504",
+                  "计算，需缩放"
+                ],
+                [
+                  "BF16",
+                  "8 / 7",
+                  "同 FP32 量级",
+                  "LLM 训练主流"
+                ],
+                [
+                  "FP8",
+                  "E4M3 / E5M2",
+                  "448 / 57344",
+                  "H100 训练推理"
+                ]
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "x = (−1)ˢ · 2^(e−bias) · (1 + f/2ⁿ)",
+              "explain": [
+                "s：符号位；e：指数位；f：尾数位，n 为尾数位数",
+                "FP16：bias=15，n=10，最小正规数 2⁻¹⁴ ≈ 6.1e-5",
+                "FP16 次正规数可到 2⁻²⁴ ≈ 6e-8，再小就变 0",
+                "相对精度约 2⁻ⁿ：FP16 ≈ 1e-3，BF16 ≈ 7.8e-3"
+              ]
+            },
+            {
+              "type": "steps",
+              "items": [
+                "链式法则是线性的：∂(S·L)/∂w = S · ∂L/∂w",
+                "放大 S 倍后，原本小于 6e-5 的梯度落回可表示区间",
+                "更新前把梯度除以 S 还原，数学上与不缩放等价",
+                "若梯度出现 inf/NaN：跳过本步，S ← S/2",
+                "连续 growth_interval 步（默认 2000）无溢出：S ← 2S；初始 S 默认 2¹⁶"
+              ]
             },
             {
               "type": "formula",
@@ -3778,13 +5991,79 @@
               ]
             },
             {
+              "type": "heading",
+              "text": "变体对比：FP16 / BF16 / FP8"
+            },
+            {
+              "type": "table",
+              "headers": [
+                "方案",
+                "损失缩放",
+                "硬件",
+                "主要风险"
+              ],
+              "rows": [
+                [
+                  "FP16 AMP",
+                  "动态缩放",
+                  "V100 起",
+                  "溢出、下溢"
+                ],
+                [
+                  "BF16 AMP",
+                  "一般不需要",
+                  "A100 起",
+                  "精度低"
+                ],
+                [
+                  "TF32",
+                  "不需要",
+                  "A100 起",
+                  "只加速矩阵乘"
+                ],
+                [
+                  "FP8",
+                  "按张量缩放",
+                  "H100 起",
+                  "需专用库"
+                ]
+              ]
+            },
+            {
+              "type": "text",
+              "text": "FP8 有两种：E4M3 精度高、最大 448，常用于前向的权重和激活；E5M2 范围大、最大 57344，常用于反向梯度。每个张量要单独维护 scale（常用历史 amax 估计），NVIDIA Transformer Engine 封装了这套流程。"
+            },
+            {
+              "type": "heading",
+              "text": "工程实践：代码、显存与坑"
+            },
+            {
+              "type": "code",
+              "text": "scaler = torch.cuda.amp.GradScaler()\nfor step, (x, y) in enumerate(loader):\n    with torch.autocast(\"cuda\", dtype=torch.float16):\n        loss = model(x, y) / accum     # 梯度累积: 除以累积步数\n    scaler.scale(loss).backward()\n    if (step + 1) % accum == 0:\n        scaler.unscale_(opt)           # 先还原梯度再裁剪\n        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)\n        scaler.step(opt)               # 有 inf 时自动跳过\n        scaler.update()\n        opt.zero_grad(set_to_none=True)",
+              "lang": "python"
+            },
+            {
+              "type": "text",
+              "text": "显存估算（ZeRO 论文口径，Adam）：FP16 权重 2 + FP16 梯度 2 + FP32 主权重 4 + 一阶矩 m 4 + 二阶矩 v 4 = **每参数 16 字节**。7B 模型约 112 GB，还不含激活，单张 80 GB 卡放不下，需要 ZeRO/FSDP。"
+            },
+            {
               "type": "bullets",
               "items": [
                 "显存不够时，用小 micro-batch 模拟大 batch",
                 "每个 micro-batch 的 loss 要除以 k，否则相当于 lr 放大 k 倍",
                 "BN 统计仍按 micro-batch 计算，和真正的大 batch 不完全等价",
-                "DDP 下前 k−1 步用 no_sync() 跳过梯度同步，减少通信"
+                "DDP 下前 k−1 步用 no_sync() 跳过梯度同步，减少通信",
+                "裁剪前必须先 scaler.unscale_(opt)，否则阈值作用在放大后的梯度上",
+                "scale 持续下降到很小，多半是数据或 lr 导致真实 NaN，不是精度问题"
               ]
+            },
+            {
+              "type": "heading",
+              "text": "小结与联系"
+            },
+            {
+              "type": "text",
+              "text": "混合精度依赖**反传**的链式法则线性性；Adam 的 m、v 和**优化器**更新保持 FP32；LayerNorm、softmax、**损失**保持 FP32。下一课 **DDP/ZeRO** 沿用 16 字节口径切分显存；**大模型**预训练主流用 BF16，H100 上开始用 FP8；**自动驾驶感知**部署常用 TensorRT 的 FP16/INT8 推理。"
             }
           ],
           "quiz": [
@@ -3842,6 +6121,39 @@
               ],
               "answer": 0,
               "explain": "跳过这一步，scale 减半；连续若干步正常后再逐步增大。"
+            },
+            {
+              "q": "PyTorch GradScaler 默认的初始 scale 是？",
+              "options": [
+                "1",
+                "1024",
+                "65536",
+                "2³²"
+              ],
+              "answer": 2,
+              "explain": "init_scale 默认 2¹⁶ = 65536；溢出时减半，连续 2000 步无溢出则翻倍。"
+            },
+            {
+              "q": "FP8 中通常用于反向梯度的格式是？",
+              "options": [
+                "E4M3",
+                "E5M2",
+                "BF16",
+                "INT8"
+              ],
+              "answer": 1,
+              "explain": "梯度动态范围大，用指数位更多的 E5M2；E4M3 精度高，多用于前向。"
+            },
+            {
+              "q": "混合精度 + Adam，每个参数约占多少字节（不含激活）？",
+              "options": [
+                "4",
+                "8",
+                "12",
+                "16"
+              ],
+              "answer": 3,
+              "explain": "FP16 权重 2 + FP16 梯度 2 + FP32 主权重 4 + m 4 + v 4 = 16。"
             }
           ],
           "interview": [
@@ -3872,10 +6184,25 @@
             "面试高频",
             "训练工程"
           ],
+          "keypoints": [
+            "DDP 每卡一进程，All-Reduce 平均梯度，参数始终一致",
+            "Ring All-Reduce 每卡通信 2(N−1)/N·M，与卡数基本无关",
+            "梯度分桶让反向计算和通信重叠",
+            "ZeRO-1/2/3 依次切分优化器状态、梯度、参数",
+            "autograd 动态建图，逆拓扑序反传，梯度累加到叶子"
+          ],
           "blocks": [
             {
               "type": "heading",
-              "text": "DDP 数据并行"
+              "text": "为什么要数据并行"
+            },
+            {
+              "type": "text",
+              "text": "单卡算力和显存有限，大数据集一个 epoch 要跑很久。**数据并行**把模型复制到 N 张卡，每卡处理不同数据，全局 batch 扩大 N 倍，理想情况下吞吐也接近 N 倍。老的 DataParallel 是单进程多线程：主卡分发数据、收集输出、汇总梯度，受 Python GIL 限制，主卡显存和通信成为瓶颈，也不支持多机。DDP 改成每卡一进程，解决了这些问题。"
+            },
+            {
+              "type": "heading",
+              "text": "核心原理：DDP 与 autograd"
             },
             {
               "type": "steps",
@@ -3993,6 +6320,122 @@
               "caption": "数据不同、模型相同，梯度同步后参数始终一致"
             },
             {
+              "type": "bullets",
+              "items": [
+                "梯度分桶：反向时一个桶算完立刻通信，计算与通信重叠",
+                "每卡一个进程，避免 DataParallel 的 GIL 和主卡瓶颈",
+                "梯度累积时用 no_sync() 减少通信次数",
+                "模型放不下时用 FSDP / ZeRO 切分参数、梯度和优化器状态"
+              ]
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "requires_grad=True 的张量参与运算时，动态构建计算图（define-by-run）",
+                "每个结果张量的 grad_fn 记录如何求反向",
+                "loss.backward() 从根节点按逆拓扑序调用各节点的 backward",
+                "叶子张量的梯度累加到 .grad；中间张量默认不保留，可用 retain_grad()",
+                "torch.no_grad() / inference_mode() 不建图，省显存"
+              ]
+            },
+            {
+              "type": "diagram",
+              "title": "autograd 动态计算图",
+              "nodes": [
+                {
+                  "id": "x",
+                  "label": "x\n输入",
+                  "row": 0,
+                  "col": 0,
+                  "color": "gray"
+                },
+                {
+                  "id": "w",
+                  "label": "W 叶子\n需梯度",
+                  "row": 0,
+                  "col": 1,
+                  "color": "blue"
+                },
+                {
+                  "id": "b",
+                  "label": "b 叶子\n需梯度",
+                  "row": 0,
+                  "col": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "y",
+                  "label": "y = W·x\nMmBackward0",
+                  "row": 1,
+                  "col": 0,
+                  "span": 2,
+                  "color": "accent"
+                },
+                {
+                  "id": "z",
+                  "label": "z = y + b\nAddBackward0",
+                  "row": 2,
+                  "col": 0,
+                  "span": 3,
+                  "color": "accent"
+                },
+                {
+                  "id": "l",
+                  "label": "loss\n.backward()",
+                  "row": 3,
+                  "col": 0,
+                  "span": 3,
+                  "color": "orange"
+                },
+                {
+                  "id": "g",
+                  "label": "累加到\nW.grad、b.grad",
+                  "row": 4,
+                  "col": 0,
+                  "span": 3,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "x",
+                  "to": "y"
+                },
+                {
+                  "from": "w",
+                  "to": "y"
+                },
+                {
+                  "from": "y",
+                  "to": "z"
+                },
+                {
+                  "from": "b",
+                  "to": "z"
+                },
+                {
+                  "from": "z",
+                  "to": "l"
+                },
+                {
+                  "from": "l",
+                  "to": "g",
+                  "label": "逆拓扑序",
+                  "dashed": true
+                }
+              ],
+              "caption": "前向时记录 grad_fn；反向从 loss 出发沿图回传，默认用完即释放图"
+            },
+            {
+              "type": "code",
+              "text": "class MyReLU(torch.autograd.Function):\n    @staticmethod\n    def forward(ctx, x):\n        ctx.save_for_backward(x)       # 保存反向要用的张量\n        return x.clamp(min=0)\n\n    @staticmethod\n    def backward(ctx, grad_out):\n        (x,) = ctx.saved_tensors\n        return grad_out * (x > 0)      # 上游梯度 × 局部梯度\n\ny = MyReLU.apply(torch.randn(4, requires_grad=True))",
+              "lang": "python"
+            },
+            {
+              "type": "heading",
+              "text": "公式推导：通信量与显存"
+            },
+            {
               "type": "formula",
               "text": "Ring All-Reduce 每卡通信量 ≈ 2·(N−1)/N · M",
               "explain": [
@@ -4003,13 +6446,52 @@
               ]
             },
             {
-              "type": "bullets",
+              "type": "steps",
               "items": [
-                "梯度分桶：反向时一个桶算完立刻通信，计算与通信重叠",
-                "每卡一个进程，避免 DataParallel 的 GIL 和主卡瓶颈",
-                "梯度累积时用 no_sync() 减少通信次数",
-                "模型放不下时用 FSDP / ZeRO 切分参数、梯度和优化器状态"
+                "把 M 字节梯度切成 N 块，每块 M/N，N 张卡连成环",
+                "Reduce-Scatter：N−1 步，每步每卡发一块，结束时每卡持有一块的全局和",
+                "All-Gather：再 N−1 步，把各卡的完整块传给所有卡",
+                "每卡总发送量 2(N−1)·M/N，N 大时趋于 2M",
+                "耗时 ≈ 2(N−1)/N · M / B，B 为单链路带宽，与卡数基本无关"
               ]
+            },
+            {
+              "type": "formula",
+              "text": "每卡显存：DDP (2+2+K)Ψ；ZeRO-1 4Ψ+KΨ/N；ZeRO-2 2Ψ+(2+K)Ψ/N；ZeRO-3 (4+K)Ψ/N",
+              "explain": [
+                "Ψ：参数量；N：卡数",
+                "2+2：FP16 参数和梯度，各 2 字节",
+                "K = 12：FP32 主权重 + Adam 的 m、v",
+                "Ψ=7B、N=64 时即下图数值"
+              ]
+            },
+            {
+              "type": "bars",
+              "title": "7B 模型 64 卡时每卡显存（不含激活）",
+              "items": [
+                {
+                  "label": "DDP",
+                  "value": 112
+                },
+                {
+                  "label": "ZeRO-1",
+                  "value": 29.3
+                },
+                {
+                  "label": "ZeRO-2",
+                  "value": 15.5
+                },
+                {
+                  "label": "ZeRO-3",
+                  "value": 1.75
+                }
+              ],
+              "unit": "GB",
+              "caption": "按混合精度 Adam 每参数 16 字节估算"
+            },
+            {
+              "type": "heading",
+              "text": "变体对比：DP / DDP / ZeRO"
             },
             {
               "type": "table",
@@ -4041,47 +6523,27 @@
               ]
             },
             {
-              "type": "bars",
-              "title": "7B 模型 64 卡时每卡显存（不含激活）",
-              "items": [
-                {
-                  "label": "DDP",
-                  "value": 112
-                },
-                {
-                  "label": "ZeRO-1",
-                  "value": 29.3
-                },
-                {
-                  "label": "ZeRO-2",
-                  "value": 15.5
-                },
-                {
-                  "label": "ZeRO-3",
-                  "value": 1.75
-                }
-              ],
-              "unit": "GB",
-              "caption": "按混合精度 Adam 每参数 16 字节估算"
+              "type": "text",
+              "text": "ZeRO-3/FSDP 前向和反向各 All-Gather 一次参数（各 Ψ），梯度做 Reduce-Scatter（Ψ），合计约 3Ψ，是 DDP All-Reduce（2Ψ）的 **1.5 倍**，换来显存降到约 1/N。模型再大时还要叠加张量并行（切矩阵）和流水线并行（切层）。"
             },
             {
               "type": "heading",
-              "text": "PyTorch autograd"
+              "text": "工程实践：启动、超参与坑"
+            },
+            {
+              "type": "code",
+              "lang": "python",
+              "text": "# torchrun --nproc_per_node=8 train.py\ndist.init_process_group(\"nccl\")\nrank = int(os.environ[\"LOCAL_RANK\"])\ntorch.cuda.set_device(rank)\nmodel = DDP(model.cuda(rank), device_ids=[rank])\nsampler = DistributedSampler(ds, shuffle=True)\nloader = DataLoader(ds, batch_size=32, sampler=sampler)\nfor epoch in range(E):\n    sampler.set_epoch(epoch)      # 每个 epoch 换一种打乱\n    for x, y in loader:\n        loss = model(x.cuda(rank), y.cuda(rank))\n        opt.zero_grad(); loss.backward(); opt.step()\nif dist.get_rank() == 0:\n    torch.save(model.module.state_dict(), \"ckpt.pt\")"
             },
             {
               "type": "bullets",
               "items": [
-                "requires_grad=True 的张量参与运算时，动态构建计算图（define-by-run）",
-                "每个结果张量的 grad_fn 记录如何求反向",
-                "loss.backward() 从根节点按逆拓扑序调用各节点的 backward",
-                "叶子张量的梯度累加到 .grad；中间张量默认不保留，可用 retain_grad()",
-                "torch.no_grad() / inference_mode() 不建图，省显存"
+                "不调 sampler.set_epoch，每个 epoch 的数据顺序都一样",
+                "bucket_cap_mb 默认 25；find_unused_parameters=True 每步多遍历图，有开销",
+                "全局 batch 扩大 N 倍时，常按线性缩放调大 lr 并加 warmup",
+                "BN 只用本卡统计，单卡 batch 小时换 SyncBatchNorm",
+                "日志和保存只在 rank 0 做，保存 model.module 的权重"
               ]
-            },
-            {
-              "type": "code",
-              "text": "class MyReLU(torch.autograd.Function):\n    @staticmethod\n    def forward(ctx, x):\n        ctx.save_for_backward(x)       # 保存反向要用的张量\n        return x.clamp(min=0)\n\n    @staticmethod\n    def backward(ctx, grad_out):\n        (x,) = ctx.saved_tensors\n        return grad_out * (x > 0)      # 上游梯度 × 局部梯度\n\ny = MyReLU.apply(torch.randn(4, requires_grad=True))",
-              "lang": "python"
             },
             {
               "type": "tip",
@@ -4092,6 +6554,14 @@
               "type": "tip",
               "kind": "interview",
               "text": "常问 model.eval() 和 torch.no_grad() 的区别：前者切换 Dropout、BN 的行为，后者不建计算图。推理时两个都要用。"
+            },
+            {
+              "type": "heading",
+              "text": "小结与联系"
+            },
+            {
+              "type": "text",
+              "text": "autograd 是**反传**一课的工程实现；DDP 让全局 batch 变大，要配合**学习率**缩放和 warmup；BN 在多卡下的问题接**正则归一化**；16 字节口径来自**混合精度**一课。**大模型**训练在 ZeRO/FSDP 上再叠加张量并行、流水线并行；**自动驾驶感知**的 BEV 模型多机训练也基本都用 DDP + SyncBN。"
             }
           ],
           "quiz": [
@@ -4149,6 +6619,39 @@
               ],
               "answer": 3,
               "explain": "为省显存只保留叶子张量的梯度。"
+            },
+            {
+              "q": "ZeRO-3/FSDP 的通信量约为 DDP 的多少？",
+              "options": [
+                "1/N",
+                "相同",
+                "1.5 倍",
+                "N 倍"
+              ],
+              "answer": 2,
+              "explain": "两次参数 All-Gather 加一次梯度 Reduce-Scatter，约 3Ψ，DDP 为 2Ψ。"
+            },
+            {
+              "q": "Ring All-Reduce 由哪两个阶段组成？",
+              "options": [
+                "Broadcast + Reduce",
+                "Scatter + Gather",
+                "All-to-All + Reduce",
+                "Reduce-Scatter + All-Gather"
+              ],
+              "answer": 3,
+              "explain": "先 Reduce-Scatter 让每卡得到一块的全局和，再 All-Gather 分发给所有卡。"
+            },
+            {
+              "q": "DDP 训练中不调用 sampler.set_epoch(epoch) 会怎样？",
+              "options": [
+                "程序报错",
+                "每个 epoch 数据顺序相同",
+                "各卡拿到重复数据",
+                "梯度不再同步"
+              ],
+              "answer": 1,
+              "explain": "DistributedSampler 用 epoch 做随机种子，不设置则每轮打乱结果一样。"
             }
           ],
           "interview": [
@@ -4185,10 +6688,30 @@
             "面试高频",
             "手写代码"
           ],
+          "keypoints": [
+            "softmax 先减最大值，结果不变且不会上溢",
+            "交叉熵写成 logsumexp(z) − z_y，梯度为 p − y",
+            "IoU 交集宽高要 clamp 到 0，分母加 eps",
+            "NMS：排序、取最高分、删 IoU>阈值，最坏 O(N²)",
+            "GIoU/DIoU/CIoU 依次加外接框、中心距、长宽比"
+          ],
           "blocks": [
             {
               "type": "heading",
-              "text": "数值稳定的 softmax"
+              "text": "为什么考手写题"
+            },
+            {
+              "type": "text",
+              "text": "面试手写题考的不是背 API，而是三件事：**数值稳定**（exp 溢出、log(0)）、**向量化**（不用 Python 双重循环）、**边界条件**（空输入、不相交、除零）。softmax/交叉熵是分类和大模型输出层的核心，IoU/NMS 是检测后处理的核心。"
+            },
+            {
+              "type": "tip",
+              "kind": "interview",
+              "text": "手写题先说清输入输出格式和边界情况（空输入、不相交、除零），写完用一两个小例子口算验证。"
+            },
+            {
+              "type": "heading",
+              "text": "核心原理：稳定 softmax 与交叉熵"
             },
             {
               "type": "formula",
@@ -4197,16 +6720,6 @@
                 "减去最大值结果不变：分子分母同乘 e⁻ᵐ",
                 "最大的指数项变为 e⁰ = 1，避免 exp 上溢"
               ]
-            },
-            {
-              "type": "code",
-              "text": "import torch\n\ndef softmax(z, dim=-1):\n    z = z - z.max(dim=dim, keepdim=True).values\n    e = z.exp()\n    return e / e.sum(dim=dim, keepdim=True)\n\ndef cross_entropy(logits, target):\n    # logits:(N,C)  target:(N,) 类别下标\n    m = logits.max(dim=1, keepdim=True).values\n    lse = m.squeeze(1) + (logits - m).exp().sum(1).log()  # log-sum-exp\n    zy = logits.gather(1, target[:, None]).squeeze(1)\n    return (lse - zy).mean()",
-              "lang": "python"
-            },
-            {
-              "type": "tip",
-              "kind": "warn",
-              "text": "不要写 torch.log(softmax(z))：概率下溢为 0 时得到 −inf。交叉熵直接用 logsumexp(z) − z_y。"
             },
             {
               "type": "plot",
@@ -4224,8 +6737,132 @@
               "caption": "FP32 下 exp(89) 就溢出为 inf，FP16 下 exp(12) 就溢出"
             },
             {
+              "type": "diagram",
+              "title": "稳定交叉熵的计算图",
+              "nodes": [
+                {
+                  "id": "z",
+                  "label": "logits z\n(N, C)",
+                  "row": 0,
+                  "col": 0,
+                  "span": 2,
+                  "color": "gray"
+                },
+                {
+                  "id": "zy",
+                  "label": "gather\n取 z_y",
+                  "row": 0,
+                  "col": 2,
+                  "span": 2,
+                  "color": "gray"
+                },
+                {
+                  "id": "m",
+                  "label": "m = max z",
+                  "row": 1,
+                  "col": 0,
+                  "span": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "s",
+                  "label": "Σ exp(z − m)",
+                  "row": 2,
+                  "col": 0,
+                  "span": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "lse",
+                  "label": "lse =\nm + log Σ",
+                  "row": 3,
+                  "col": 0,
+                  "span": 2,
+                  "color": "blue"
+                },
+                {
+                  "id": "l",
+                  "label": "loss = lse−z_y",
+                  "row": 4,
+                  "col": 0,
+                  "span": 4,
+                  "color": "accent"
+                },
+                {
+                  "id": "mean",
+                  "label": "对 batch 取平均",
+                  "row": 5,
+                  "col": 0,
+                  "span": 4,
+                  "color": "green"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "z",
+                  "to": "zy",
+                  "label": "target"
+                },
+                {
+                  "from": "z",
+                  "to": "m"
+                },
+                {
+                  "from": "m",
+                  "to": "s"
+                },
+                {
+                  "from": "s",
+                  "to": "lse"
+                },
+                {
+                  "from": "lse",
+                  "to": "l"
+                },
+                {
+                  "from": "zy",
+                  "to": "l"
+                },
+                {
+                  "from": "l",
+                  "to": "mean"
+                }
+              ],
+              "caption": "全程不显式算概率，exp 的最大项为 1，不会上溢也不会 log(0)"
+            },
+            {
+              "type": "code",
+              "text": "import torch\n\ndef softmax(z, dim=-1):\n    z = z - z.max(dim=dim, keepdim=True).values\n    e = z.exp()\n    return e / e.sum(dim=dim, keepdim=True)\n\ndef cross_entropy(logits, target):\n    # logits:(N,C)  target:(N,) 类别下标\n    m = logits.max(dim=1, keepdim=True).values\n    lse = m.squeeze(1) + (logits - m).exp().sum(1).log()  # log-sum-exp\n    zy = logits.gather(1, target[:, None]).squeeze(1)\n    return (lse - zy).mean()",
+              "lang": "python"
+            },
+            {
+              "type": "tip",
+              "kind": "warn",
+              "text": "不要写 torch.log(softmax(z))：概率下溢为 0 时得到 −inf。交叉熵直接用 logsumexp(z) − z_y。"
+            },
+            {
               "type": "heading",
-              "text": "IoU"
+              "text": "公式推导：CE 梯度与 IoU"
+            },
+            {
+              "type": "steps",
+              "items": [
+                "L = −log pᵧ，pᵧ = exp(zᵧ) / Σⱼ exp(zⱼ)",
+                "展开：L = −zᵧ + log Σⱼ exp(zⱼ) = logsumexp(z) − zᵧ",
+                "∂ logsumexp / ∂zᵢ = exp(zᵢ) / Σⱼ exp(zⱼ) = pᵢ",
+                "∂(−zᵧ) / ∂zᵢ = −1[i = y]",
+                "合并：∂L/∂zᵢ = pᵢ − yᵢ，y 为 one-hot；batch 平均时再除以 N"
+              ]
+            },
+            {
+              "type": "formula",
+              "text": "IoU = |A∩B| / (|A| + |B| − |A∩B|)，交集宽 = max(0, min(x₂) − max(x₁))",
+              "explain": [
+                "|A∩B|：交集面积，宽高各自 clamp 到 0",
+                "|A|、|B|：两框面积，(x₂−x₁)(y₂−y₁)",
+                "分母减一次交集，避免重复计算",
+                "分母加 eps 防止零面积框除零"
+              ]
             },
             {
               "type": "code",
@@ -4234,7 +6871,56 @@
             },
             {
               "type": "heading",
-              "text": "NMS 非极大值抑制"
+              "text": "变体对比：IoU 与 NMS 家族"
+            },
+            {
+              "type": "formula",
+              "text": "GIoU = IoU − |C \\ (A∪B)| / |C|；DIoU = IoU − ρ²(b, bᵍᵗ) / c²",
+              "explain": [
+                "C：同时包住 A、B 的最小外接框",
+                "ρ：两框中心点的欧氏距离",
+                "c：最小外接框的对角线长度",
+                "CIoU = DIoU − αv，v 衡量长宽比差异"
+              ]
+            },
+            {
+              "type": "table",
+              "headers": [
+                "方法",
+                "改进点",
+                "典型用途"
+              ],
+              "rows": [
+                [
+                  "GIoU",
+                  "加外接框惩罚",
+                  "不相交也有梯度"
+                ],
+                [
+                  "DIoU",
+                  "加中心距离",
+                  "回归收敛更快"
+                ],
+                [
+                  "CIoU",
+                  "再加长宽比项",
+                  "YOLO 框回归"
+                ],
+                [
+                  "Soft-NMS",
+                  "按 IoU 衰减分数",
+                  "密集遮挡场景"
+                ],
+                [
+                  "DIoU-NMS",
+                  "抑制时看中心距",
+                  "相邻目标保留"
+                ]
+              ]
+            },
+            {
+              "type": "heading",
+              "text": "工程实践：NMS 实现与复杂度"
             },
             {
               "type": "diagram",
@@ -4313,6 +6999,10 @@
               "lang": "python"
             },
             {
+              "type": "text",
+              "text": "向量化后每轮一次算出最高分框与其余框的 IoU，最坏 O(N²)。实际先按分数阈值过滤、再取 top-k 候选（如 1000）后做 NMS。生产代码直接用 torchvision.ops.nms，多类别用 batched_nms。"
+            },
+            {
               "type": "bullets",
               "items": [
                 "复杂度 O(N²)；多类别时按类分别做，或给框加类别偏移后一次做完",
@@ -4323,8 +7013,16 @@
             },
             {
               "type": "tip",
-              "kind": "interview",
-              "text": "手写题先说清输入输出格式和边界情况（空输入、不相交、除零），写完用一两个小例子口算验证。"
+              "kind": "warn",
+              "text": "常见坑：空输入要直接返回；老 VOC 代码按像素算面积用 x₂−x₁+1，混用会偏差；FP16 logits 先转 FP32 再做 softmax；argsort 要降序；阈值是「大于才删」还是「大于等于」要说清。"
+            },
+            {
+              "type": "heading",
+              "text": "小结与联系"
+            },
+            {
+              "type": "text",
+              "text": "交叉熵接**损失函数**一课，梯度 p − y 接**反传**；logsumexp 的溢出界限接**混合精度**（FP16 下 exp(12) 就溢出）；IoU/NMS 接**指标**一课的 mAP 计算。**大模型**的 logits 与词表同维，CE 常分块计算省显存；**自动驾驶感知**里 3D 框用旋转 IoU 或 BEV 中心距离做 NMS。"
             }
           ],
           "quiz": [
@@ -4393,6 +7091,28 @@
               ],
               "answer": 1,
               "explain": "−log softmax(z)_y = −z_y + log Σ exp(zⱼ)。"
+            },
+            {
+              "q": "交叉熵对 logits 的梯度 ∂L/∂zᵢ 是？",
+              "options": [
+                "pᵢ",
+                "yᵢ − pᵢ",
+                "pᵢ − yᵢ",
+                "log pᵢ"
+              ],
+              "answer": 2,
+              "explain": "logsumexp 求导得 pᵢ，−zᵧ 求导得 −1[i=y]，合并为 pᵢ − yᵢ。"
+            },
+            {
+              "q": "GIoU 相比 IoU 主要解决什么问题？",
+              "options": [
+                "计算太慢",
+                "不支持旋转框",
+                "无法处理小目标",
+                "两框不相交时没有梯度"
+              ],
+              "answer": 3,
+              "explain": "IoU 不相交时恒为 0；GIoU 减去外接框中空白的比例，仍能反映远近。"
             }
           ],
           "interview": [

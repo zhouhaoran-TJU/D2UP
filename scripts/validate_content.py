@@ -18,6 +18,27 @@ LEVELS = {"入门", "进阶", "高级"}
 IV_LEVELS = {"基础", "进阶", "高频"}
 
 
+MIN_KNOWLEDGE_CHARS = 1200
+
+
+def knowledge_chars(blocks):
+    """统计知识正文字数：text/heading/tip/formula/code 文本、列表项、表格单元格、图标题。"""
+    n = 0
+    for b in blocks:
+        if not isinstance(b, dict):
+            continue
+        n += len(b.get("text", "") or "") + len(b.get("title", "") or "") + len(b.get("caption", "") or "")
+        for key in ("items", "explain"):
+            for x in b.get(key, []) or []:
+                if isinstance(x, str):
+                    n += len(x)
+        for row in b.get("rows", []) or []:
+            n += sum(len(c) for c in row if isinstance(c, str))
+        for node in b.get("nodes", []) or []:
+            n += len(node.get("label", "") or "")
+    return n
+
+
 class Checker:
     def __init__(self):
         self.errors = []
@@ -48,7 +69,7 @@ class Checker:
     def block(self, b, where):
         t = b.get("type")
         if t in ("heading", "text"):
-            self.need_str(b, "text", where, 160 if t == "text" else 30)
+            self.need_str(b, "text", where, 200 if t == "text" else 30)
         elif t in ("bullets", "steps"):
             for i, item in enumerate(self.need_list(b, "items", where)):
                 if not isinstance(item, str) or not item.strip():
@@ -167,6 +188,12 @@ class Checker:
                 figures += 1
         if figures < 2:
             self.warn(where, f"只有 {figures} 个图")
+        knowledge = knowledge_chars(blocks)
+        if knowledge < MIN_KNOWLEDGE_CHARS:
+            self.warn(where, f"知识正文只有 {knowledge} 字，少于 {MIN_KNOWLEDGE_CHARS}")
+        kps = lesson.get("keypoints")
+        if not isinstance(kps, list) or not 3 <= len(kps) <= 6 or not all(isinstance(k, str) and k.strip() for k in kps):
+            self.err(where, "keypoints 需要 3-6 条非空字符串")
         quiz = self.need_list(lesson, "quiz", where, 3)
         answers = []
         for i, q in enumerate(quiz):
