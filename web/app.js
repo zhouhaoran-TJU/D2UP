@@ -1,0 +1,635 @@
+'use strict';
+/* D2UP 网页版：读取 App 同一份内容 JSON，进度存在 localStorage。 */
+
+const CONTENT_BASE = '../app/src/main/assets/content/';
+const TRACK_ORDER = ['basics', 'core', 'llm', 'e2e', 'embodied'];
+const APK_URL = 'https://github.com/zhouhaoran-TJU/D2UP/raw/main/dist/D2UP-beta.apk';
+const CHECKIN_MIN_ANSWERS = 5;
+const WRONG_SHARE = 0.4;
+
+const C = { tracks: [], trackById: {}, lessonById: {} };
+const $app = document.getElementById('app');
+const $nav = document.getElementById('nav');
+
+// ------------------------------------------------------------------ 工具
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function rich(s) {
+  return esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+?)`/g, '<code>$1</code>');
+}
+function hexRgb(hex) {
+  const n = parseInt(String(hex).slice(1), 16);
+  return Number.isNaN(n) ? [79, 70, 229] : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+const rgb = (a) => `rgb(${a.map(Math.round).join(',')})`;
+const light = (hex, r) => rgb(hexRgb(hex).map((v) => v + (255 - v) * r));
+const dark = (hex, r) => rgb(hexRgb(hex).map((v) => v * (1 - r)));
+const PALETTE = { blue: '#3B82F6', green: '#10B981', orange: '#F59E0B', purple: '#8B5CF6', red: '#EF4444', gray: '#8A93A3' };
+const pad2 = (n) => String(n).padStart(2, '0');
+const fmtDate = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const today = () => fmtDate(new Date());
+function dayNumber(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  return m ? Math.round(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000) : null;
+}
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.hidden = true; }, 2000);
+}
+function setAccent(hex) {
+  const s = document.documentElement.style;
+  s.setProperty('--accent', hex); s.setProperty('--accent-l', light(hex, 0.9)); s.setProperty('--accent-d', dark(hex, 0.35));
+}
+const ref = (lesson, i) => `${lesson.id}#${i}`;
+function byRef(r) {
+  const k = r.lastIndexOf('#');
+  const lesson = C.lessonById[r.slice(0, k)];
+  return lesson ? { lesson, index: +r.slice(k + 1) } : null;
+}
+const allLessons = () => C.tracks.flatMap((t) => t.lessons);
+
+// ------------------------------------------------------------------ 存储
+
+const S = (() => {
+  const KEY = 'd2up_v1';
+  let d;
+  try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { d = {}; }
+  d = Object.assign({ track: '', onboarded: false, done: [], best: {}, wrong: [], mastered: [], checkins: [],
+    daily: {}, seen: {}, rec: {}, last: {}, answered: 0, correct: 0 }, d);
+  const save = () => localStorage.setItem(KEY, JSON.stringify(d));
+  const day = () => (d.daily[today()] ||= { lessons: 0, answers: 0, reviews: 0 });
+  const toggle = (arr, v, on) => { const i = d[arr].indexOf(v); if (on && i < 0) d[arr].push(v); if (!on && i >= 0) d[arr].splice(i, 1); };
+  return {
+    d, save,
+    isDone: (id) => d.done.includes(id),
+    markDone(id) { if (!d.done.includes(id)) { d.done.push(id); day().lessons++; save(); } },
+    recordAnswer(r, ok) {
+      d.answered++; if (ok) d.correct++; day().answers++;
+      toggle('wrong', r, !ok); d.seen[r] = dayNumber(today()); save();
+    },
+    recordScore(id, p) { if (!(id in d.best) || p > d.best[id]) { d.best[id] = p; save(); } },
+    best: (id) => (id in d.best ? d.best[id] : -1),
+    recordReview() { day().reviews++; save(); },
+    today: () => d.daily[today()] || { lessons: 0, answers: 0, reviews: 0 },
+    on: (date) => d.daily[date] || { lessons: 0, answers: 0, reviews: 0 },
+    canCheckIn() { const t = this.today(); return t.lessons >= 1 || t.reviews >= 1 || t.answers >= CHECKIN_MIN_ANSWERS; },
+    checkedIn: () => d.checkins.includes(today()),
+    checkIn() { toggle('checkins', today(), true); save(); },
+    setMastered(r, on) { toggle('mastered', r, on); save(); },
+    removeWrong(r) { toggle('wrong', r, false); save(); },
+  };
+})();
+
+function streakCurrent(dates) {
+  const set = new Set(dates.map(dayNumber));
+  let c = dayNumber(today());
+  if (!set.has(c)) c--;
+  let n = 0;
+  while (set.has(c)) { n++; c--; }
+  return n;
+}
+function streakLongest(dates) {
+  const days = [...new Set(dates.map(dayNumber).filter((x) => x !== null))].sort((a, b) => a - b);
+  let best = 0, run = 0, prev = null;
+  for (const x of days) { run = prev !== null && x === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = x; }
+  return best;
+}
+
+// ------------------------------------------------------------------ 推荐与抽题（与 App 的 Planner 一致）
+
+function recommend(track) {
+  const done = new Set(S.d.done);
+  const last = S.d.last[track.id];
+  const hit = track.lessons.find((l) => l.id === last && !done.has(l.id));
+  if (hit) return hit;
+  const first = track.lessons.find((l) => !done.has(l.id));
+  if (first) return first;
+  return track.lessons.reduce((w, l) => (S.best(l.id) < S.best(w.id) ? l : w), track.lessons[0]);
+}
+function todayLesson(track) {
+  const key = `${today()}_${track.id}`;
+  let l = C.lessonById[S.d.rec[key]];
+  if (!l || l.track !== track) { l = recommend(track); S.d.rec[key] = l.id; S.save(); }
+  return l;
+}
+function nextLesson(track) {
+  const done = new Set(S.d.done);
+  const last = C.lessonById[S.d.last[track.id]];
+  if (last && last.track === track && !done.has(last.id)) return last;
+  return track.lessons.find((l) => !done.has(l.id)) || null;
+}
+function reviewRefs(count) {
+  const wrong = new Set(S.d.wrong);
+  const w = [], o = [];
+  for (const l of allLessons()) {
+    if (!S.isDone(l.id)) continue;
+    l.quiz.forEach((_, i) => (wrong.has(ref(l, i)) ? w : o).push(ref(l, i)));
+  }
+  shuffle(w);
+  const limit = Math.ceil(count * WRONG_SHARE);
+  const picked = w.slice(0, limit);
+  const tie = new Map(o.map((r) => [r, Math.random()]));
+  const seen = (r) => (r in S.d.seen ? S.d.seen[r] : -Infinity);
+  o.sort((a, b) => seen(a) - seen(b) || tie.get(a) - tie.get(b));
+  for (const r of o) { if (picked.length >= count) break; picked.push(r); }
+  for (const r of w.slice(limit)) { if (picked.length >= count) break; picked.push(r); }
+  return shuffle(picked);
+}
+
+// ------------------------------------------------------------------ 图：函数、框图、曲线、条形
+
+function evalFn(fn, x) {
+  const sig = (v) => 1 / (1 + Math.exp(-v));
+  const c01 = (v) => Math.max(0, Math.min(1, v));
+  switch (fn) {
+    case 'relu': return Math.max(0, x);
+    case 'leaky_relu': return x > 0 ? x : 0.1 * x;
+    case 'sigmoid': return sig(x);
+    case 'tanh': return Math.tanh(x);
+    case 'gelu': return 0.5 * x * (1 + Math.tanh(Math.sqrt(2 / Math.PI) * (x + 0.044715 * x ** 3)));
+    case 'silu': return x * sig(x);
+    case 'softplus': return Math.log1p(Math.exp(x));
+    case 'step': return x > 0 ? 1 : 0;
+    case 'exp': return Math.exp(x);
+    case 'log': return x > 0 ? Math.log(x) : NaN;
+    case 'square': case 'mse_loss': return x * x;
+    case 'abs': return Math.abs(x);
+    case 'sin': return Math.sin(x);
+    case 'cos': return Math.cos(x);
+    case 'gaussian': return Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI);
+    case 'linear': return x;
+    case 'cosine_lr': return 0.5 * (1 + Math.cos(Math.PI * c01(x)));
+    case 'warmup_cosine': { const t = c01(x), w = 0.1; return t < w ? t / w : 0.5 * (1 + Math.cos(Math.PI * (t - w) / (1 - w))); }
+    case 'linear_decay': return 1 - c01(x);
+    case 'alpha_bar_linear': { const t = c01(x) * 1000, b0 = 1e-4, b1 = 0.02; return Math.exp(-(b0 * t + (b1 - b0) * t * t / 2000)); }
+    case 'alpha_bar_cosine': { const s = 0.008, f = Math.cos((c01(x) + s) / (1 + s) * Math.PI / 2), f0 = Math.cos(s / (1 + s) * Math.PI / 2); return (f * f) / (f0 * f0); }
+    case 'kl_curve': return x > 0 ? x * Math.log(x) : x === 0 ? 0 : NaN;
+    case 'huber': return Math.abs(x) <= 1 ? 0.5 * x * x : Math.abs(x) - 0.5;
+    case 'ce_loss': return x > 0 ? -Math.log(x) : NaN;
+    case 'focal_loss': return x > 0 ? -((1 - x) ** 2) * Math.log(x) : NaN;
+    default: return NaN;
+  }
+}
+const textWidth = (s, size) => [...s].reduce((w, ch) => w + (ch.charCodeAt(0) > 255 ? size : size * 0.58), 0);
+const num = (v) => (Math.abs(v) >= 100 || Number.isInteger(v) ? v.toFixed(0) : Math.abs(v) < 1 ? v.toFixed(2) : v.toFixed(1));
+
+function diagramSvg(b, accent) {
+  const nodes = (b.nodes || []).map((n) => ({ ...n, span: Math.max(1, n.span || 1) }));
+  const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  const W = 400, H = 48, G = 34;
+  const cols = Math.max(1, ...nodes.map((n) => n.col + n.span));
+  const rows = Math.max(1, ...nodes.map((n) => n.row + 1));
+  const cw = W / cols, gx = Math.min(10, cw * 0.08);
+  for (const n of nodes) { n.x = n.col * cw + gx; n.w = n.span * cw - 2 * gx; n.y = 4 + n.row * (H + G); n.h = H; }
+  const clip = (n, tx, ty) => {
+    const cx = n.x + n.w / 2, cy = n.y + n.h / 2, dx = tx - cx, dy = ty - cy;
+    if (!dx && !dy) return [cx, cy];
+    const t = Math.min(dx ? (n.w / 2 + 2) / Math.abs(dx) : Infinity, dy ? (n.h / 2 + 2) / Math.abs(dy) : Infinity);
+    return [cx + dx * t, cy + dy * t];
+  };
+  let out = '';
+  for (const e of b.edges || []) {
+    const f = byId[e.from], t = byId[e.to];
+    if (!f || !t || f === t) continue;
+    const [x1, y1] = clip(f, t.x + t.w / 2, t.y + t.h / 2);
+    const [x2, y2] = clip(t, f.x + f.w / 2, f.y + f.h / 2);
+    const a = Math.atan2(y2 - y1, x2 - x1), s = 7;
+    out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#7B8494" stroke-width="1.4"${e.dashed ? ' stroke-dasharray="6 4"' : ''}/>`;
+    out += `<polygon fill="#7B8494" points="${x2},${y2} ${x2 - s * Math.cos(a - 0.45)},${y2 - s * Math.sin(a - 0.45)} ${x2 - s * Math.cos(a + 0.45)},${y2 - s * Math.sin(a + 0.45)}"/>`;
+    if (e.label) {
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, lw = textWidth(e.label, 10.5) + 8;
+      out += `<rect x="${mx - lw / 2}" y="${my - 8}" width="${lw}" height="16" rx="4" fill="#fff"/><text x="${mx}" y="${my + 4}" font-size="10.5" fill="#6B7280" text-anchor="middle">${esc(e.label)}</text>`;
+    }
+  }
+  for (const n of nodes) {
+    const c = PALETTE[n.color] || accent;
+    const lines = String(n.label || n.id).split('\n');
+    let size = 12.5;
+    const widest = Math.max(...lines.map((l) => textWidth(l, size)));
+    if (widest > n.w - 10) size = Math.max(size * 0.6, size * (n.w - 10) / widest);
+    const lh = size * 1.25, top = n.y + n.h / 2 - lh * lines.length / 2 + size * 0.95;
+    out += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="10" fill="${light(c, 0.86)}" stroke="${c}" stroke-width="1.5"/>`;
+    out += lines.map((l, i) => `<text x="${n.x + n.w / 2}" y="${top + i * lh}" font-size="${size}" font-weight="700" fill="${dark(c, 0.45)}" text-anchor="middle">${esc(l)}</text>`).join('');
+  }
+  return `<svg viewBox="0 0 ${W} ${rows * H + (rows - 1) * G + 8}" role="img" aria-label="${esc(b.title)}">${out}</svg>`;
+}
+
+function plotSvg(b, accent) {
+  const colors = [accent, '#3B82F6', '#F59E0B'];
+  const curves = (b.curves || []).slice(0, 3);
+  let x0 = +b.xmin, x1 = +b.xmax;
+  if (!(x1 > x0)) { x0 = -3; x1 = 3; }
+  const N = 160, xs = Array.from({ length: N + 1 }, (_, i) => x0 + (x1 - x0) * i / N);
+  const ys = curves.map((c) => xs.map((x) => evalFn(c.fn, x)));
+  const fin = ys.flat().filter(Number.isFinite);
+  let lo = fin.length ? Math.min(...fin) : -1, hi = fin.length ? Math.max(...fin) : 1;
+  const padY = Math.max(1e-6, (hi - lo) * 0.08);
+  let y0 = 'ymin' in b ? +b.ymin : lo - padY, y1 = 'ymax' in b ? +b.ymax : hi + padY;
+  if (!(y1 > y0)) { y0 = lo - 1; y1 = hi + 1; }
+  const W = 400, H = 240, L = 36, R = 392, T = 6, B = H - 26;
+  const px = (x) => L + (R - L) * (x - x0) / (x1 - x0), py = (y) => T + (B - T) * (y1 - y) / (y1 - y0);
+  let g = '';
+  for (let i = 0; i <= 4; i++) {
+    const y = T + (B - T) * i / 4, x = L + (R - L) * i / 4;
+    g += `<line x1="${L}" y1="${y}" x2="${R}" y2="${y}" stroke="#EDEFF4"/><line x1="${x}" y1="${T}" x2="${x}" y2="${B}" stroke="#EDEFF4"/>`;
+    g += `<text x="${L - 4}" y="${y + 4}" font-size="10" fill="#6B7280" text-anchor="end">${num(y1 - (y1 - y0) * i / 4)}</text>`;
+    g += `<text x="${x}" y="${B + 14}" font-size="10" fill="#6B7280" text-anchor="middle">${num(x0 + (x1 - x0) * i / 4)}</text>`;
+  }
+  if (y0 < 0 && y1 > 0) g += `<line x1="${L}" y1="${py(0)}" x2="${R}" y2="${py(0)}" stroke="#B8BEC9" stroke-width="1.2"/>`;
+  if (x0 < 0 && x1 > 0) g += `<line x1="${px(0)}" y1="${T}" x2="${px(0)}" y2="${B}" stroke="#B8BEC9" stroke-width="1.2"/>`;
+  const span = y1 - y0;
+  const paths = ys.map((arr, c) => {
+    let d = '', pen = false;
+    arr.forEach((y, i) => {
+      if (!Number.isFinite(y)) { pen = false; return; }
+      const yy = Math.max(y0 - span, Math.min(y1 + span, y));
+      d += `${pen ? 'L' : 'M'}${px(xs[i]).toFixed(1)},${py(yy).toFixed(1)}`; pen = true;
+    });
+    return `<path d="${d}" fill="none" stroke="${colors[c]}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }).join('');
+  const legend = curves.map((c, i) => `<span style="margin-right:14px"><i style="display:inline-block;width:14px;height:4px;border-radius:2px;background:${colors[i]};vertical-align:middle;margin-right:4px"></i>${esc(c.label || c.fn)}</span>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}"><defs><clipPath id="pc"><rect x="${L}" y="${T}" width="${R - L}" height="${B - T}"/></clipPath></defs>${g}<g clip-path="url(#pc)">${paths}</g></svg><div style="font-size:12px;margin-top:6px">${legend}</div>`;
+}
+
+function barsHtml(b, accent) {
+  const items = b.items || [];
+  const max = Math.max(0, ...items.map((i) => Math.abs(+i.value || 0)));
+  return `<div class="bars">${items.map((it, i) => {
+    const v = +it.value || 0, w = max ? Math.max(4, Math.abs(v) / max * 100) : 0;
+    return `<div class="b"><span class="l">${esc(it.label)}</span><span class="tr"><i style="width:${w}%;background:${i % 2 ? light(accent, 0.35) : accent}"></i></span><span class="v">${num(v)}${esc(b.unit || '')}</span></div>`;
+  }).join('')}</div>`;
+}
+
+// ------------------------------------------------------------------ 正文块
+
+function block(b, accent) {
+  const tipStyle = { interview: ['#7C5CFF', '面试提示'], warn: ['#E5484D', '易错点'] };
+  switch (b.type) {
+    case 'heading': return `<div class="blk h">${esc(b.text)}</div>`;
+    case 'text': return `<div class="blk"><p>${rich(b.text)}</p></div>`;
+    case 'bullets': return `<div class="blk"><ul>${(b.items || []).map((x) => `<li>${rich(x)}</li>`).join('')}</ul></div>`;
+    case 'steps': return `<div class="blk"><ol>${(b.items || []).map((x) => `<li>${rich(x)}</li>`).join('')}</ol></div>`;
+    case 'formula': return `<div class="blk formula"><div class="f">${esc(b.text)}</div>${(b.explain || []).length ? `<div class="e">${b.explain.map((x) => `<div>${rich(x)}</div>`).join('')}</div>` : ''}</div>`;
+    case 'code': return `<div class="blk"><pre><code>${esc(b.text)}</code></pre></div>`;
+    case 'tip': {
+      const [c, label] = tipStyle[b.kind] || ['#0EA5E9', '直觉理解'];
+      return `<div class="blk tip" style="background:${light(c, 0.9)}"><b style="color:${c}">${label}</b>${rich(b.text)}</div>`;
+    }
+    case 'table': return `<div class="blk table"><table><tr>${(b.headers || []).map((h) => `<th>${rich(h)}</th>`).join('')}</tr>${(b.rows || []).map((r) => `<tr>${r.map((c) => `<td>${rich(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+    case 'diagram': case 'plot': case 'bars': {
+      const body = b.type === 'diagram' ? diagramSvg(b, accent) : b.type === 'plot' ? plotSvg(b, accent) : barsHtml(b, accent);
+      return `<div class="blk figure">${b.title ? `<div class="ft">图 · ${esc(b.title)}</div>` : ''}${body}${b.caption ? `<div class="cap">${rich(b.caption)}</div>` : ''}</div>`;
+    }
+    default: return '';
+  }
+}
+const keypointsHtml = (kps) => (kps && kps.length ? `<div class="keypoints"><b>本课要点</b>${kps.map((k, i) => `<div>${i + 1}. ${rich(k)}</div>`).join('')}</div>` : '');
+
+// ------------------------------------------------------------------ 路由
+
+function go(hash) { location.hash = hash; }
+function route() {
+  const [path, query] = location.hash.slice(1).split('?');
+  const q = new URLSearchParams(query || '');
+  const parts = path.split('/').filter(Boolean);
+  window.scrollTo(0, 0);
+  if (!S.d.onboarded) return onboarding();
+  const track = C.trackById[S.d.track] || C.tracks[0];
+  setAccent(track.color);
+  if (parts[0] === 'lesson') return lessonPage(parts[1]);
+  if (parts[0] === 'quiz') return quizPage(q);
+  if (parts[0] === 'interview') return interviewPage(q);
+  return home(parts[0] || 'learn', track);
+}
+
+function topbar(title, sub) {
+  return `<div class="topbar"><button onclick="history.length > 1 ? history.back() : go('')" aria-label="返回">←</button><div class="grow"><div class="t">${esc(title)}</div>${sub ? `<div class="hint">${esc(sub)}</div>` : ''}</div></div>`;
+}
+function showNav(tab) {
+  $nav.hidden = false;
+  $nav.innerHTML = [['learn', '学习'], ['exam', '考试'], ['checkin', '打卡']]
+    .map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" onclick="go('${k}')">${n}</button>`).join('');
+}
+const hideNav = () => { $nav.hidden = true; };
+
+// ------------------------------------------------------------------ 首次选方向
+
+function onboarding() {
+  hideNav(); setAccent('#4F46E5');
+  $app.innerHTML = `<h1 style="color:#4F46E5;font-size:34px;margin-top:24px">D2UP</h1>
+    <div class="sub">每天进步一点点。选择你想主攻的方向：</div>
+    ${C.tracks.map((t) => `<div class="action" style="margin-top:14px;padding:16px" data-t="${t.id}">
+      <div class="mark" style="width:48px;height:48px;border-radius:14px;background:${t.color};color:#fff;font-size:20px">${esc(t.title[0])}</div>
+      <div class="grow"><div class="t" style="font-size:17px">${esc(t.title)}</div><div class="sub">${esc(t.subtitle)}</div>
+      <div style="color:${t.color};font-size:12px">${t.lessons.length} 课 · ${t.lessons.reduce((n, l) => n + l.quiz.length, 0)} 道题</div></div></div>`).join('')}
+    <div class="hint" style="text-align:center;margin-top:18px">之后可随时切换方向</div>`;
+  $app.querySelectorAll('[data-t]').forEach((el) => el.onclick = () => {
+    S.d.track = el.dataset.t; S.d.onboarded = true; S.save(); go('learn'); route();
+  });
+}
+
+// ------------------------------------------------------------------ 首页三个页签
+
+function trackChips(current) {
+  return `<div class="chips">${C.tracks.map((t) => `<button class="${t.id === current.id ? 'on' : ''}" style="${t.id === current.id ? `background:${t.color}` : ''}" data-track="${t.id}">${esc(t.title)}</button>`).join('')}</div>`;
+}
+function bindChips() {
+  $app.querySelectorAll('[data-track]').forEach((el) => el.onclick = () => { S.d.track = el.dataset.track; S.save(); route(); });
+}
+const countQuiz = (t) => t.lessons.reduce((n, l) => n + l.quiz.length, 0);
+const countIv = (t) => t.lessons.reduce((n, l) => n + l.interview.length, 0);
+
+function checkinCard(withWeek) {
+  const t = S.today(), checked = S.checkedIn(), can = S.canCheckIn();
+  let week = '';
+  if (withWeek) {
+    const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+    week = '<div class="week">' + '一二三四五六日'.split('').map((n) => {
+      const date = fmtDate(d), on = S.d.checkins.includes(date), isToday = date === today();
+      const cell = `<div><div style="${isToday ? 'color:var(--accent);font-weight:700' : ''}">${n}</div><div class="dot ${on ? 'on' : isToday ? 'today' : ''}">${on ? '✓' : d.getDate()}</div></div>`;
+      d.setDate(d.getDate() + 1); return cell;
+    }).join('') + '</div>';
+  }
+  return `<div class="card"><div class="row"><div class="grow"><h2 style="color:${checked ? 'var(--green)' : ''}">${checked ? '今日已打卡 ✓' : '今日打卡'}</h2>
+    <div class="sub">今天学完 ${t.lessons} 课 · 复习 ${t.reviews} 次 · 答题 ${t.answers} 道</div></div>
+    ${checked ? '' : `<button class="btn" style="width:auto;margin:0" id="checkin" ${can ? '' : 'disabled'}>${can ? '立即打卡' : '未解锁'}</button>`}</div>
+    ${!checked && !can ? `<div class="hint" style="margin-top:6px">完成今日推荐的考试、做一次复习考试，或答 ${CHECKIN_MIN_ANSWERS} 道题，即可打卡</div>` : ''}${week}</div>`;
+}
+function bindCheckin() {
+  const b = document.getElementById('checkin');
+  if (b) b.onclick = () => { if (S.canCheckIn()) { S.checkIn(); toast(`打卡成功！已连续 ${streakCurrent(S.d.checkins)} 天`); route(); } };
+}
+
+function home(tab, track) {
+  showNav(tab);
+  if (tab === 'exam') return examTab(track);
+  if (tab === 'checkin') return checkinTab(track);
+  const rec = todayLesson(track);
+  const studied = S.isDone(rec.id), reviewed = S.today().reviews > 0, checked = S.checkedIn();
+  const next = nextLesson(track);
+  let goLabel, goAction, goSoft = false;
+  if (!studied) { goLabel = rec.id === S.d.last[track.id] ? '继续学习' : '开始学习'; goAction = `go('lesson/${rec.id}')`; }
+  else if (!reviewed) { goLabel = '开始复习考试（10 题）'; goAction = "go('quiz?mode=review&count=10')"; }
+  else { goSoft = true; goLabel = next ? '今日任务完成 · 再学一课' : '再来一组复习'; goAction = next ? `go('lesson/${next.id}')` : "go('quiz?mode=review&count=10')"; }
+  const done = new Set(S.d.done);
+  const finished = track.lessons.filter((l) => done.has(l.id)).length;
+  const hour = new Date().getHours();
+  const greet = hour < 6 ? '夜深了' : hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好';
+  $app.innerHTML = `<div class="row"><div class="grow"><h1 style="color:var(--accent)">D2UP</h1><div class="sub">${greet}，今天也来进步一点</div></div>
+      <button class="streak" onclick="go('checkin')">🔥 ${streakCurrent(S.d.checkins)} 天</button>
+      <button class="icon-btn" id="settings" aria-label="设置">⚙</button></div>
+    <div class="card"><div class="row"><div class="grow" style="color:var(--accent);font-size:12px;font-weight:700">今日推荐 · ${esc(track.title)}</div><span class="hint">约 ${rec.minutes} 分钟</span></div>
+      <div style="font-size:20px;font-weight:700;margin-top:6px">${esc(rec.title)}</div><div class="sub">${esc(rec.summary)}</div>
+      ${rec.keypoints.slice(0, 3).map((k) => `<div style="font-size:12.5px;color:#454B59;margin-top:2px">· ${rich(k)}</div>`).join('')}
+      <div class="steps3"><span class="${studied ? 'done' : ''}"><b>${studied ? '✓' : 1}</b>学习+考试</span><span class="${reviewed ? 'done' : ''}"><b>${reviewed ? '✓' : 2}</b>复习考试</span><span class="${checked ? 'done' : ''}"><b>${checked ? '✓' : 3}</b>打卡</span></div>
+      <button class="btn ${goSoft ? 'soft' : ''}" onclick="${goAction}">${goLabel}</button></div>
+    ${checkinCard(true)}
+    <div class="section">选择方向</div>${trackChips(track)}
+    <div class="hero" style="background:linear-gradient(135deg, ${track.color}, ${dark(track.color, 0.3)})">
+      <div style="font-size:22px;font-weight:700">${esc(track.title)}</div><div style="opacity:.85;font-size:13px">${esc(track.subtitle)}</div>
+      <div class="bar"><i style="width:${track.lessons.length ? finished * 100 / track.lessons.length : 0}%"></i></div>
+      <div style="font-size:12px;opacity:.9;margin-top:8px">已学 ${finished}/${track.lessons.length} 课 · ${countQuiz(track)} 道练习 · ${countIv(track)} 道面试题</div>
+      <div class="actions"><button style="background:rgba(255,255,255,.2);color:#fff" id="jd">岗位要求</button>
+      <button style="background:#fff;color:${dark(track.color, 0.1)}" onclick="${next ? `go('lesson/${next.id}')` : "go('exam')"}">${next ? (finished ? '继续学习' : '开始学习') : '全部学完 · 去考试'}</button></div></div>
+    ${track.chapters.map((ch) => `<div class="row" style="margin:22px 0 8px"><h2 class="grow">${esc(ch.title)}</h2><span class="hint">${ch.lessons.filter((l) => done.has(l.id)).length}/${ch.lessons.length}</span></div>
+      <div class="list">${ch.lessons.map((l) => {
+        const isDone = done.has(l.id), best = S.best(l.id);
+        return `<div class="item" onclick="go('lesson/${l.id}')"><div class="mark" style="background:${isDone ? 'var(--accent)' : 'var(--accent-l)'};color:${isDone ? '#fff' : 'var(--accent)'}">${isDone ? '✓' : l.index + 1}</div>
+          <div class="grow"><div class="t">${esc(l.title)}</div><div class="s">${esc(l.summary)}</div>
+          <div class="hint" style="margin-top:4px">${esc(l.level)} · ${l.minutes} 分钟 ${l.tags.slice(0, 2).map((t) => `<span class="chip" style="margin-left:6px">${esc(t)}</span>`).join('')}${best >= 0 ? `<span style="color:${best >= 80 ? 'var(--green)' : '#EA580C'}">考试 ${best}%</span>` : ''}</div></div>
+          ${l === next ? '<span class="chip" style="background:var(--accent);color:#fff">下一课</span>' : ''}</div>`;
+      }).join('')}</div>`).join('')}`;
+  bindChips(); bindCheckin();
+  document.getElementById('jd').onclick = () => dialog(`${track.title} · 岗位要求`,
+    `<div class="sub">${esc(track.intro)}</div>${track.jd.map((j) => `<h2 style="color:var(--accent);margin-top:16px">${esc(j.role)}</h2>${j.points.map((p) => `<div style="margin-top:4px">• ${esc(p)}</div>`).join('')}`).join('')}`);
+  document.getElementById('settings').onclick = () => {
+    const dlg = dialog('设置', `<div class="action" id="s-apk"><div class="grow"><div class="t">下载安卓 App</div><div class="hint">离线可用，App 内可检查更新</div></div></div>
+      <div class="action" id="s-track"><div class="grow"><div class="t">重新选择主攻方向</div><div class="hint">当前：${esc(track.title)}</div></div></div>
+      <div class="hint" style="margin-top:12px">网页版进度保存在本浏览器，和 App 不互通。</div>`);
+    dlg.querySelector('#s-apk').onclick = () => { location.href = APK_URL; };
+    dlg.querySelector('#s-track').onclick = () => { dlg.close(); S.d.onboarded = false; S.save(); route(); };
+  };
+}
+
+function dialog(title, html) {
+  const dlg = document.createElement('dialog');
+  dlg.innerHTML = `<h2 style="font-size:18px">${esc(title)}</h2><div style="max-height:65vh;overflow:auto;margin-top:8px">${html}</div><button class="btn gray">关闭</button>`;
+  dlg.querySelector('.btn.gray').onclick = () => dlg.close();
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.appendChild(dlg); dlg.showModal();
+  return dlg;
+}
+
+function actionCard(title, sub, color, hash) {
+  return `<div class="action" onclick="go('${hash}')"><i style="background:${color}"></i><div class="grow"><div class="t">${esc(title)}</div><div class="sub">${esc(sub)}</div></div><span class="hint" style="font-size:22px">›</span></div>`;
+}
+
+function examTab(track) {
+  const learned = S.d.done.length, answered = S.d.answered;
+  const rate = answered ? Math.round(S.d.correct * 100 / answered) : 0;
+  $app.innerHTML = `<h1>考试</h1><div class="sub">学完就考，定期复习，把知识记牢</div><div style="margin-top:14px">${trackChips(track)}</div>
+    <div class="card stats"><div><b style="color:var(--accent)">${answered}</b><small>累计答题</small></div><div><b style="color:var(--accent)">${rate}%</b><small>正确率</small></div>
+      <div><b style="color:#E5484D">${S.d.wrong.length}</b><small>错题</small></div><div><b style="color:var(--green)">${S.d.mastered.length}</b><small>已掌握面试题</small></div></div>
+    <div class="section">复习考试</div>
+    ${actionCard('复习考试 · 10 题', learned ? `从已学的 ${learned} 课里抽题，错题和久未复习的优先` : '学完第一课后开放', '#16A34A', 'quiz?mode=review&count=10')}
+    ${learned >= 3 ? actionCard('综合复习 · 20 题', '覆盖更多已学内容，适合周末回顾', '#0D9488', 'quiz?mode=review&count=20') : ''}
+    <div class="section">自由练习 · ${esc(track.title)}</div>
+    ${actionCard('随机 10 题', `从「${track.title}」全部 ${countQuiz(track)} 道题中抽取`, 'var(--accent)', `quiz?mode=random&track=${track.id}&count=10`)}
+    ${actionCard('全方向混合 20 题', '五个方向一起练，模拟综合笔试', '#0EA5E9', 'quiz?mode=random&count=20')}
+    ${actionCard(`错题本 (${S.d.wrong.length})`, '答错的题自动收录，答对后移出', '#E5484D', 'quiz?mode=wrong')}
+    <div class="section">面试问答</div>
+    ${actionCard(`面试卡 · ${track.title}`, `${countIv(track)} 道题，先自己说，再看参考答案`, '#7C5CFF', `interview?mode=track&key=${track.id}`)}
+    ${actionCard('高频面试题 · 全方向', '汇总所有标记为「高频」的问题', '#F59E0B', 'interview?mode=hot')}
+    <div class="section">课后考试 · 按课程</div>
+    <div class="list">${track.lessons.map((l) => {
+      const best = S.best(l.id), isDone = S.isDone(l.id);
+      return `<div class="item" onclick="go('quiz?mode=lesson&lesson=${l.id}')"><div class="grow" style="color:${isDone ? 'var(--text)' : 'var(--sub)'}">${isDone ? '✓ ' : ''}${esc(l.title)}</div><span style="font-size:12px;color:${best >= 80 ? 'var(--green)' : 'var(--hint)'}">${best >= 0 ? best + '%' : l.quiz.length + ' 题'}</span></div>`;
+    }).join('')}</div>`;
+  bindChips();
+}
+
+let calOffset = 0;
+function checkinTab(track) {
+  const ck = S.d.checkins;
+  const m = new Date(); m.setDate(1); m.setMonth(m.getMonth() + calOffset);
+  const lead = (m.getDay() + 6) % 7, days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+  let cells = '一二三四五六日'.split('').map((n) => `<div class="n">${n}</div>`).join('');
+  for (let i = 0; i < Math.ceil((lead + days) / 7) * 7; i++) {
+    const day = i - lead + 1;
+    if (day < 1 || day > days) { cells += '<div></div>'; continue; }
+    const date = `${m.getFullYear()}-${pad2(m.getMonth() + 1)}-${pad2(day)}`, a = S.on(date);
+    const cls = ck.includes(date) ? 'on' : date === today() ? 'today' : a.lessons || a.answers || a.reviews ? 'active' : '';
+    cells += `<div><div class="d ${cls}">${day}</div></div>`;
+  }
+  const answered = S.d.answered, total = allLessons().length;
+  $app.innerHTML = `<h1>学习打卡</h1>
+    <div class="hero" style="background:linear-gradient(135deg,#FF8A3D,#EF4444)"><div style="font-size:13px;opacity:.85">当前连续</div>
+      <div style="font-size:36px;font-weight:700">${streakCurrent(ck)} 天</div><div style="font-size:13px;opacity:.9">最长连续 ${streakLongest(ck)} 天 · 累计打卡 ${ck.length} 天</div></div>
+    ${checkinCard(false)}
+    <div class="card"><div class="row"><button class="icon-btn" style="background:none" id="prev">‹</button><h2 class="grow" style="text-align:center">${m.getFullYear()} 年 ${m.getMonth() + 1} 月</h2>
+      <button class="icon-btn" style="background:none" id="next" ${calOffset < 0 ? '' : 'disabled'}>›</button></div>
+      <div class="cal">${cells}</div><div class="hint" style="text-align:center;margin-top:10px">深色：已打卡 · 浅色：有学习未打卡</div></div>
+    <div class="card"><h2>学习统计</h2><div class="stats" style="margin-top:12px"><div><b style="color:var(--accent)">${S.d.done.length}/${total}</b><small>已学课程</small></div>
+      <div><b style="color:var(--accent)">${answered}</b><small>答题</small></div><div><b style="color:var(--accent)">${answered ? Math.round(S.d.correct * 100 / answered) : 0}%</b><small>正确率</small></div></div>
+      ${C.tracks.map((t) => { const n = t.lessons.filter((l) => S.isDone(l.id)).length; return `<div class="row" style="margin-top:10px;font-size:13px"><span style="width:96px">${esc(t.title)}</span><div class="progress grow"><i style="width:${n * 100 / t.lessons.length}%;background:${t.color}"></i></div><span class="sub" style="width:44px;text-align:right">${n}/${t.lessons.length}</span></div>`; }).join('')}</div>`;
+  bindCheckin();
+  document.getElementById('prev').onclick = () => { calOffset--; route(); };
+  document.getElementById('next').onclick = () => { if (calOffset < 0) { calOffset++; route(); } };
+}
+
+// ------------------------------------------------------------------ 课程页
+
+function lessonPage(id) {
+  const l = C.lessonById[id];
+  if (!l) return go('learn');
+  hideNav(); setAccent(l.track.color);
+  S.d.last[l.track.id] = l.id; S.save();
+  const accent = l.track.color, done = S.isDone(l.id), best = S.best(l.id);
+  const prev = l.track.lessons[l.index - 1], next = l.track.lessons[l.index + 1];
+  $app.innerHTML = `${topbar(l.track.title, l.chapter.title)}<div class="lesson">
+    <div><span class="chip" style="background:var(--accent);color:#fff">第 ${l.index + 1} 课</span>${l.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>
+    <h1>${esc(l.title)}</h1><div class="hint">${esc(l.level)} · 约 ${l.minutes} 分钟 · ${l.quiz.length} 道练习 · ${l.interview.length} 道面试题</div>
+    <div class="summary">${esc(l.summary)}</div>
+    ${l.keypoints.length ? `<div class="sub" style="margin-top:8px">本课你将学到：${l.keypoints.map(esc).join('；')}</div>` : ''}
+    ${l.blocks.map((b) => block(b, accent)).join('')}
+    ${keypointsHtml(l.keypoints)}
+    <div style="text-align:center;margin-top:20px;font-size:12.5px;color:${done ? 'var(--green)' : 'var(--sub)'}">${done ? `✓ 已完成本课 · 考试最佳 ${Math.max(best, 0)}%` : `考完 ${l.quiz.length} 道题即完成本课，题目都来自上面的内容`}</div>
+    <button class="btn ${done ? 'soft' : ''}" style="margin-top:8px" onclick="go('quiz?mode=lesson&lesson=${l.id}')">${done ? `重新考试（${l.quiz.length} 题）` : '学完了，开始课后考试'}</button>
+    <div class="action" onclick="go('interview?mode=lesson&key=${l.id}')" style="justify-content:center;text-align:center;margin-top:10px"><div><div class="t" style="color:#7C5CFF">面试问答练习</div><div class="sub">${l.interview.length} 道开放题，练习口述表达</div></div></div>
+    <div class="lnav"><button ${prev ? `onclick="go('lesson/${prev.id}')"` : 'disabled'}>‹ 上一课${prev ? `<br>${esc(prev.title)}` : ''}</button>
+      <button ${next ? `onclick="go('lesson/${next.id}')"` : 'disabled'}>下一课 ›${next ? `<br>${esc(next.title)}` : ''}</button></div></div>`;
+}
+
+// ------------------------------------------------------------------ 考试页
+
+function quizPage(q) {
+  hideNav();
+  const mode = q.get('mode') || 'random';
+  let refs = [], title;
+  const build = () => {
+    refs = [];
+    if (mode === 'lesson') {
+      const l = C.lessonById[q.get('lesson')];
+      title = l ? `课后考试 · ${l.title}` : '课后考试';
+      if (l) { setAccent(l.track.color); refs = l.quiz.map((_, i) => ref(l, i)); }
+    } else if (mode === 'review') {
+      title = '复习考试'; refs = reviewRefs(+q.get('count') || 10);
+    } else if (mode === 'wrong') {
+      title = '错题本';
+      for (const r of [...S.d.wrong]) { const x = byRef(r); if (x && x.index < x.lesson.quiz.length) refs.push(r); else S.removeWrong(r); }
+      shuffle(refs);
+    } else {
+      const only = C.trackById[q.get('track') || ''];
+      title = only ? `${only.title} · 随机练习` : '全方向混合练习';
+      refs = shuffle((only ? only.lessons : allLessons()).flatMap((l) => l.quiz.map((_, i) => ref(l, i)))).slice(0, +q.get('count') || 10);
+    }
+  };
+  build();
+  if (!refs.length) {
+    const [t, h] = mode === 'wrong' ? ['错题本是空的', '答错的题会自动收录到这里'] : mode === 'review' ? ['还没有学完的课', '先学完一课并通过课后考试，再来复习'] : ['暂无题目', '换个方向试试'];
+    $app.innerHTML = `${topbar(title)}<div class="empty"><h2>${t}</h2><div class="sub" style="margin-top:8px">${h}</div></div>`;
+    return;
+  }
+  let pos = 0, correct = 0, missed = [];
+  const show = () => {
+    window.scrollTo(0, 0);
+    const r = refs[pos], { lesson, index } = byRef(r), qz = lesson.quiz[index], accent = lesson.track.color;
+    $app.innerHTML = `${topbar(title, `${refs.length} 道题`)}
+      <div class="qbar"><div class="progress grow"><i style="width:${(pos + 1) * 100 / refs.length}%;background:${accent}"></i></div><b class="sub">${pos + 1} / ${refs.length}</b></div>
+      <div style="margin-top:18px"><span class="chip" style="background:${light(accent, 0.88)};color:${dark(accent, 0.2)}">${esc(lesson.track.title)} · ${esc(lesson.title)}</span></div>
+      <div class="qtext">${rich(qz.q)}</div>
+      ${qz.options.map((o, i) => `<button class="opt" data-i="${i}">${String.fromCharCode(65 + i)}.&nbsp; ${rich(o)}</button>`).join('')}
+      <div id="after" hidden><div class="explain"><b id="verdict"></b><div style="margin-top:4px">${rich(qz.explain)}</div></div>
+      <button class="btn" style="background:${accent}" id="nextq">${pos + 1 < refs.length ? '下一题' : '查看结果'}</button></div>`;
+    let answered = false;
+    $app.querySelectorAll('.opt').forEach((el) => el.onclick = () => {
+      if (answered) return; answered = true;
+      const choice = +el.dataset.i, ok = choice === qz.answer;
+      S.recordAnswer(r, ok);
+      if (ok) correct++; else missed.push(r);
+      $app.querySelectorAll('.opt').forEach((o, j) => { if (j === qz.answer) o.classList.add('right'); else if (j === choice) o.classList.add('wrong'); });
+      const v = document.getElementById('verdict');
+      v.textContent = ok ? '✓ 回答正确' : `✗ 正确答案是 ${String.fromCharCode(65 + qz.answer)}`;
+      v.style.color = ok ? 'var(--green)' : 'var(--red)';
+      document.getElementById('after').hidden = false;
+      document.getElementById('nextq').scrollIntoView({ behavior: 'smooth', block: 'end' });
+    });
+    document.getElementById('nextq').onclick = () => { pos++; pos < refs.length ? show() : result(); };
+  };
+  const result = () => {
+    window.scrollTo(0, 0);
+    const pct = Math.round(correct * 100 / refs.length);
+    const exam = mode === 'lesson' ? C.lessonById[q.get('lesson')] : null;
+    let first = false;
+    if (exam) { first = !S.isDone(exam.id); S.recordScore(exam.id, pct); S.markDone(exam.id); } else if (mode === 'review') S.recordReview();
+    const color = pct >= 80 ? 'var(--green)' : pct >= 60 ? '#F59E0B' : 'var(--red)';
+    const comment = pct === 100 ? '全对，太强了！' : pct >= 80 ? '掌握得不错' : pct >= 60 ? '还差一点，回看错题' : '建议回到课程再学一遍';
+    $app.innerHTML = `${topbar(title)}<div class="card score" style="margin-top:24px"><b style="color:${color}">${pct}%</b><div>答对 ${correct} / ${refs.length}</div><div class="sub">${comment}</div>
+      ${first ? '<div style="color:var(--green);font-weight:700;margin-top:6px">本课已完成，已计入学习进度</div>' : ''}
+      ${!S.checkedIn() && S.canCheckIn() ? '<div style="color:#EA580C;font-weight:700;margin-top:10px">今日打卡已解锁，回首页打卡吧</div>' : ''}</div>
+      ${exam ? keypointsHtml(exam.keypoints) : ''}
+      ${exam && pct < 60 ? `<button class="btn" style="background:#FFEDD5;color:#C2410C" onclick="go('lesson/${exam.id}')">回看课程，再考一次</button>` : ''}
+      ${missed.length ? `<div class="section">本次错题（已加入错题本）</div>${missed.map((r) => { const { lesson, index } = byRef(r), x = lesson.quiz[index]; return `<div class="card"><b>${rich(x.q)}</b><div style="color:var(--green);margin-top:6px">答案：${rich(x.options[x.answer])}</div><div class="sub">${rich(x.explain)}</div></div>`; }).join('')}` : ''}
+      <button class="btn" id="again">${mode === 'review' ? '再抽一组' : '再考一次'}</button><button class="btn gray" onclick="go('${mode === 'lesson' ? 'learn' : 'exam'}')">返回</button>`;
+    document.getElementById('again').onclick = () => { build(); pos = 0; correct = 0; missed = []; refs.length ? show() : go('exam'); };
+  };
+  show();
+}
+
+// ------------------------------------------------------------------ 面试卡
+
+function interviewPage(q) {
+  hideNav();
+  const mode = q.get('mode'), key = q.get('key');
+  let refs = [], title = '高频面试题';
+  const add = (l, hot) => l.interview.forEach((iv, i) => { if (!hot || iv.level === '高频') refs.push(ref(l, i)); });
+  if (mode === 'lesson' && C.lessonById[key]) { const l = C.lessonById[key]; title = l.title; add(l); }
+  else if (mode === 'track' && C.trackById[key]) { const t = C.trackById[key]; title = `${t.title} · 面试卡`; t.lessons.forEach((l) => add(l)); }
+  else allLessons().forEach((l) => add(l, true));
+  if (!refs.length) { $app.innerHTML = `${topbar(title)}<div class="empty"><h2>暂无面试题</h2></div>`; return; }
+  let pos = Math.max(0, refs.findIndex((r) => !S.d.mastered.includes(r))), revealed = false;
+  const show = () => {
+    window.scrollTo(0, 0);
+    const r = refs[pos], { lesson, index } = byRef(r), iv = lesson.interview[index], accent = lesson.track.color;
+    const mastered = S.d.mastered.includes(r), mc = refs.filter((x) => S.d.mastered.includes(x)).length;
+    const lc = iv.level === '高频' ? '#EA580C' : iv.level === '进阶' ? '#7C5CFF' : '#0EA5E9';
+    $app.innerHTML = `${topbar(title, `${refs.length} 道题`)}
+      <div class="row" style="margin-top:8px"><b class="sub grow">${pos + 1} / ${refs.length}　已掌握 ${mc}</b><span class="chip" style="background:${lc};color:#fff">${esc(iv.level)}</span></div>
+      <div class="card"><div style="color:${accent};font-size:12px">${esc(lesson.track.title)} · ${esc(lesson.title)}</div>
+        <div style="font-size:19px;font-weight:700;margin-top:10px">${rich(iv.q)}</div>
+        ${revealed ? `<div style="border-top:1px solid var(--line);margin-top:16px;padding-top:12px"><div class="sub" style="font-weight:700">参考答案</div>${iv.a.split('\n').filter((x) => x.trim()).map((x) => `<div style="margin-top:6px">${rich(x.trim())}</div>`).join('')}</div>`
+          : `<div class="hint" style="margin-top:16px">先试着用 1 分钟口述你的答案，再看参考</div><button class="btn" id="reveal" style="background:${light(accent, 0.86)};color:${dark(accent, 0.25)}">显示参考答案</button>`}</div>
+      <div class="ivbar"><div class="in"><button style="width:56px;background:#ECEEF3" id="p" ${pos ? '' : 'disabled'}>‹</button>
+        <button class="grow" id="m" style="background:${mastered ? light('#16A34A', 0.82) : '#ECEEF3'};color:${mastered ? '#15803D' : 'var(--text)'}">${mastered ? '✓ 已掌握' : '标记掌握'}</button>
+        <button class="grow" id="n" style="background:${accent};color:#fff">${pos + 1 < refs.length ? '下一题 ›' : '完成'}</button></div></div>`;
+    const move = (d) => { if (pos + d >= 0 && pos + d < refs.length) { pos += d; revealed = false; show(); } };
+    const rv = document.getElementById('reveal'); if (rv) rv.onclick = () => { revealed = true; show(); };
+    document.getElementById('p').onclick = () => move(-1);
+    document.getElementById('m').onclick = () => { S.setMastered(r, !mastered); if (!mastered && pos + 1 < refs.length) move(1); else show(); };
+    document.getElementById('n').onclick = () => (pos + 1 < refs.length ? move(1) : history.back());
+  };
+  show();
+}
+
+// ------------------------------------------------------------------ 启动
+
+async function load() {
+  const tracks = await Promise.all(TRACK_ORDER.map((id) => fetch(`${CONTENT_BASE}${id}.json`).then((r) => {
+    if (!r.ok) throw new Error(`${id}: HTTP ${r.status}`);
+    return r.json();
+  })));
+  for (const t of tracks) {
+    t.lessons = [];
+    for (const ch of t.chapters) for (const l of ch.lessons) {
+      Object.assign(l, { track: t, chapter: ch, index: t.lessons.length, tags: l.tags || [], keypoints: l.keypoints || [], quiz: l.quiz || [], interview: l.interview || [], blocks: l.blocks || [] });
+      t.lessons.push(l); C.lessonById[l.id] = l;
+    }
+    C.tracks.push(t); C.trackById[t.id] = t;
+  }
+}
+window.addEventListener('hashchange', route);
+load().then(route).catch((e) => {
+  $app.innerHTML = `<div class="empty"><h2>内容加载失败</h2><div class="sub" style="margin-top:8px">${esc(e.message)}</div><div class="hint">请通过 http 访问（不能直接双击打开文件）</div></div>`;
+});

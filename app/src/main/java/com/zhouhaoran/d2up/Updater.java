@@ -31,6 +31,7 @@ final class Updater {
     private static final String TAG = "D2UP";
     static final String UPDATE_INFO_URL =
             "https://raw.githubusercontent.com/zhouhaoran-TJU/D2UP/main/dist/version.json";
+    static final String WEB_URL = "https://zhouhaoran-tju.github.io/D2UP/web/";
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
 
     private Updater() {

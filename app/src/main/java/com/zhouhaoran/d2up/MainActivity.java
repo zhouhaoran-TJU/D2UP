@@ -44,6 +44,9 @@ public final class MainActivity extends BaseActivity {
         nav.setElevation(dp(8));
         root.addView(nav, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)));
         setContentView(root);
+        if (store.shouldAutoCheckUpdate()) {
+            Updater.check(this, false);
+        }
         if (content.tracks.isEmpty()) {
             page.addView(emptyState("内容加载失败", "assets/content 下没有可用的学习内容"));
             nav.setVisibility(View.GONE);
@@ -214,6 +217,14 @@ public final class MainActivity extends BaseActivity {
             render(false);
         });
         header.addView(streak);
+        TextView settings = Ui.text(this, "⚙", 18, Ui.SUB, false);
+        settings.setGravity(Gravity.CENTER);
+        settings.setContentDescription("设置与更新");
+        Ui.clickable(settings, 0xFFECEEF3, 18);
+        settings.setOnClickListener(v -> showSettings());
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        sp.leftMargin = dp(8);
+        header.addView(settings, sp);
         body.addView(header);
 
         body.addView(todayCard(track, accent), Ui.matchWrap(this, 14));
@@ -332,6 +343,37 @@ public final class MainActivity extends BaseActivity {
         t.setPadding(dp(5), 0, 0, 0);
         box.addView(t);
         return box;
+    }
+
+    private void showSettings() {
+        LinearLayout box = Ui.vertical(this);
+        box.setPadding(dp(8), dp(4), dp(8), dp(4));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("设置").setView(box)
+                .setNegativeButton("关闭", null).create();
+        box.addView(settingRow("检查更新", "当前 v" + Updater.versionName(this), () -> {
+            dialog.dismiss();
+            Updater.check(this, true);
+        }));
+        box.addView(settingRow("网页版", "浏览器里也能学，进度各自保存", () -> {
+            dialog.dismiss();
+            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Updater.WEB_URL)));
+        }));
+        box.addView(settingRow("重新选择主攻方向", "当前：" + selected().title, () -> {
+            dialog.dismiss();
+            store.resetOnboarding();
+            render(false);
+        }));
+        dialog.show();
+    }
+
+    private View settingRow(String title, String subtitle, Runnable onClick) {
+        LinearLayout row = Ui.vertical(this);
+        row.setPadding(dp(16), dp(12), dp(16), dp(12));
+        Ui.clickable(row, Ui.CARD, 12);
+        row.addView(Ui.text(this, title, 16, Ui.TEXT, false));
+        row.addView(Ui.text(this, subtitle, 12, Ui.HINT, false));
+        row.setOnClickListener(v -> onClick.run());
+        return row;
     }
 
     private String greeting() {
@@ -732,26 +774,6 @@ public final class MainActivity extends BaseActivity {
         }
         body.addView(stats, Ui.matchWrap(this, 12));
 
-        LinearLayout about = Ui.card(this);
-        LinearLayout update = Ui.horizontal(this);
-        update.addView(Ui.text(this, "检查更新", 15, Ui.TEXT, false), Ui.weight(1));
-        update.addView(Ui.text(this, "v" + Updater.versionName(this), 13, Ui.HINT, false));
-        update.setPadding(0, dp(4), 0, dp(4));
-        update.setClickable(true);
-        update.setOnClickListener(v -> Updater.check(this, true));
-        about.addView(update);
-        about.addView(Ui.divider(this), Ui.matchWrap(this, 10));
-        LinearLayout reselect = Ui.horizontal(this);
-        reselect.addView(Ui.text(this, "重新选择主攻方向", 15, Ui.TEXT, false), Ui.weight(1));
-        reselect.addView(Ui.text(this, selected().title, 13, Ui.HINT, false));
-        reselect.setPadding(0, dp(10), 0, dp(4));
-        reselect.setClickable(true);
-        reselect.setOnClickListener(v -> {
-            store.resetOnboarding();
-            render(false);
-        });
-        about.addView(reselect);
-        body.addView(about, Ui.matchWrap(this, 12));
     }
 
     private View calendar(int accent, Set<String> checkins) {

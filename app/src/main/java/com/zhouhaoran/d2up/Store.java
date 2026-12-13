@@ -172,6 +172,16 @@ final class Store {
         prefs.edit().putInt("reviews_" + Streaks.today(), todayReviews() + 1).apply();
     }
 
+    /** 每天启动时最多自动检查一次更新。 */
+    boolean shouldAutoCheckUpdate() {
+        String today = Streaks.today();
+        if (today.equals(prefs.getString("update_checked", ""))) {
+            return false;
+        }
+        prefs.edit().putString("update_checked", today).apply();
+        return true;
+    }
+
     void resetOnboarding() {
         prefs.edit().putBoolean("onboarded", false).apply();
     }

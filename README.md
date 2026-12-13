@@ -13,6 +13,13 @@
 - 每日打卡：完成课后考试或复习考试（或答 5 题）解锁，首页显示「学习+考试 → 复习 → 打卡」三步，记录连续天数、月历和学习统计
 - 应用内检查更新（读取 `dist/version.json`）
 
+## 网页版
+
+`web/` 是纯静态网页，直接读取 `app/src/main/assets/content/` 里同一份内容，进度存在浏览器 localStorage。
+
+- 线上地址：https://zhouhaoran-tju.github.io/D2UP/web/（需在仓库 Settings → Pages 选 `main` 分支、`/ (root)`）
+- 本地预览：`python3 -m http.server 8765 --bind 127.0.0.1`，打开 http://127.0.0.1:8765/web/
+
 ## 内容
 
 内容在 `app/src/main/assets/content/<方向>.json`，格式见 `docs/CONTENT_SCHEMA.md`。改完运行：

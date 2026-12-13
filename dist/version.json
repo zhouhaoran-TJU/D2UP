@@ -1,8 +1,8 @@
 {
-  "versionCode": 2,
-  "versionName": "1.1-beta",
+  "versionCode": 3,
+  "versionName": "1.2-beta",
   "apkUrl": "https://github.com/zhouhaoran-TJU/D2UP/raw/main/dist/D2UP-beta.apk",
-  "apkSize": 444909,
-  "sha256": "e0ae995d89312d349e0b95eaa803d2479afac2dead4e91d601803c33b6a85f99",
-  "notes": "知识内容扩写一倍以上，每课按「为什么-原理-公式-对比-工程-小结」系统讲解并附本课要点；新增今日推荐，学完即考；新增复习考试，从已学课程中抽题，错题和久未复习的优先；首页加入每日三步任务。"
+  "apkSize": 445613,
+  "sha256": "1afdaaf2268bd0fcd0dc8bdcd0af0af6eae3e63be9a484a01b370aea8c7c394e",
+  "notes": "检查更新移到首页右上角「⚙ 设置」，每天启动自动检查一次；新增网页版入口。"
 }
