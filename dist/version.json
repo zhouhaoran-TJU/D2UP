@@ -1,8 +1,8 @@
 {
-  "versionCode": 4,
-  "versionName": "1.3-beta",
+  "versionCode": 5,
+  "versionName": "1.4-beta",
   "apkUrl": "https://github.com/zhouhaoran-TJU/D2UP/raw/main/dist/D2UP-beta.apk",
-  "apkSize": 453201,
-  "sha256": "33cd3bcb352d4cc4c647acd497c6ca7bd5b02e2f484b9e151bd578be6c1f47ae",
-  "notes": "课程页新增 AI 问答：学习时点右下角「提问」，结合本课内容回答，问答按课程保存，方便回顾。需在「⚙ 设置 → AI 问答设置」填写 API Key（OpenAI 兼容接口，如 DeepSeek）。"
+  "apkSize": 455685,
+  "sha256": "6d6b7449a9cf1aafd138ce0b3eaf16def880d5f921ed92795db63df1a65df4c9",
+  "notes": "提问时自动加载本课全部内容，直接问课程里的点即可；课程页长按段落、公式或图可引用原文提问；提问页可点小节标题快速提问。"
 }

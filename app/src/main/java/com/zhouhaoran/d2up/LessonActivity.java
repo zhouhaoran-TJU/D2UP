@@ -54,7 +54,11 @@ public final class LessonActivity extends BaseActivity {
             body.addView(preview, Ui.matchWrap(this, 8));
         }
 
-        new BlockRenderer(this, accent).renderAll(body, lesson.blocks);
+        TextView quoteHint = Ui.text(this, "💡 长按任意段落、公式或图，可直接引用它来提问", 12, Ui.HINT, false);
+        body.addView(quoteHint, Ui.matchWrap(this, 6));
+        new BlockRenderer(this, accent)
+                .quote(s -> startActivity(AskActivity.open(this, lesson.id).putExtra("quote", s)))
+                .renderAll(body, lesson.blocks);
 
         if (!lesson.keypoints.isEmpty()) {
             body.addView(QuizActivity.keypoints(this, lesson.keypoints, accent), Ui.matchWrap(this, 28));

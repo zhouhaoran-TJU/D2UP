@@ -68,7 +68,7 @@ public final class AskActivity extends BaseActivity {
         inputBar.setBackgroundColor(Ui.CARD);
         inputBar.setPadding(dp(12), dp(8), dp(12), dp(10));
         input = new EditText(this);
-        input.setHint("哪里没看懂？例如：为什么要除以 √dₖ");
+        input.setHint("直接问本课的某个点，例如：为什么要除以 √dₖ");
         input.setTextSize(15);
         input.setMaxLines(4);
         input.setBackground(Ui.round(this, 0xFFF1F3F7, 18));
@@ -83,15 +83,45 @@ public final class AskActivity extends BaseActivity {
         inputBar.addView(send, sp);
         root.addView(inputBar);
         setContentView(root);
-        String preset = getIntent().getStringExtra("q");
-        if (preset != null) {
-            input.setText(preset);
+        String quote = getIntent().getStringExtra("quote");
+        if (quote != null) {
+            fill("关于「" + quote + "」：");
         }
         render();
     }
 
+    /** 把文字填进输入框并弹出键盘，方便接着写问题。 */
+    private void fill(String text) {
+        input.setText(text);
+        input.setSelection(text.length());
+        input.requestFocus();
+        input.postDelayed(() -> ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                .showSoftInput(input, 0), 200);
+    }
+
+    private View contextCard() {
+        LinearLayout card = Ui.vertical(this);
+        card.setBackground(Ui.round(this, Ui.light(accent, 0.9f), 14));
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.addView(Ui.text(this, "📖 已加载本课全部内容（约 " + Ask.lessonText(lesson).length() + " 字）", 13,
+                Ui.dark(accent, 0.3f), true));
+        card.addView(Ui.text(this, "直接问课程里的某个点即可，不用再交代背景。点下面的小节快速提问：", 12, Ui.SUB, false),
+                Ui.matchWrap(this, 4));
+        FlowLayout chips = new FlowLayout(this, dp(6), dp(6));
+        for (String h : Ask.headings(lesson)) {
+            TextView chip = Ui.chip(this, h, Ui.dark(accent, 0.25f), Ui.CARD);
+            chip.setTextSize(12.5f);
+            chip.setPadding(dp(10), dp(5), dp(10), dp(5));
+            chip.setOnClickListener(v -> fill("「" + h + "」这部分我没太懂，帮我讲清楚："));
+            chips.addView(chip);
+        }
+        card.addView(chips, Ui.matchWrap(this, 8));
+        return card;
+    }
+
     private void render() {
         list.removeAllViews();
+        list.addView(contextCard(), Ui.matchWrap(this, 6));
         if (!ask.configured()) {
             LinearLayout card = Ui.card(this);
             card.addView(Ui.text(this, "先配置大模型 API Key", 16, Ui.TEXT, true));
@@ -104,10 +134,10 @@ public final class AskActivity extends BaseActivity {
         }
         List<Ask.Item> items = ask.history(lesson.id);
         if (items.isEmpty()) {
-            TextView hint = Ui.text(this, "还没有提问。看课程时有任何疑惑，都可以在这里问。\n回答会结合本课内容，问答会一直保存在这节课里。",
+            TextView hint = Ui.text(this, "还没有提问。问答会一直保存在这节课里。\n在课程页长按段落，也能引用原文直接提问。",
                     13, Ui.HINT, false);
             hint.setGravity(Gravity.CENTER);
-            hint.setPadding(dp(16), dp(40), dp(16), 0);
+            hint.setPadding(dp(16), dp(24), dp(16), 0);
             list.addView(hint);
         }
         for (int i = 0; i < items.size(); i++) {

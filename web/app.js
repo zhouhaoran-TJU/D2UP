@@ -293,17 +293,22 @@ const keypointsHtml = (kps) => (kps && kps.length ? `<div class="keypoints"><b>�
 function lessonText(l) {
   const parts = [`课程：${l.track.title} / ${l.title}`, l.summary];
   for (const b of l.blocks) {
-    for (const k of ['title', 'text']) if (b[k]) parts.push(b[k]);
+    if (b.type === 'heading') { parts.push(`\n## ${b.text}`); continue; }
+    if (['diagram', 'plot', 'bars'].includes(b.type)) parts.push('[图]');
+    for (const k of ['title', 'text', 'caption']) if (b[k]) parts.push(b[k]);
+    if (b.nodes) parts.push('节点：' + b.nodes.map((n) => String(n.label).replace(/\n/g, ' ')).join(' → '));
     for (const k of ['items', 'explain', 'headers']) if (b[k]) parts.push(b[k].join(' | '));
     if (b.rows) b.rows.forEach((r) => parts.push(r.join(' | ')));
   }
   if (l.keypoints.length) parts.push('要点：' + l.keypoints.join('；'));
-  return parts.join('\n').slice(0, 6000);
+  return parts.join('\n').slice(0, 12000);
 }
 async function askAI(l, question) {
   const ai = S.d.ai, past = (S.d.asks[l.id] || []).slice(-4);
   const messages = [{ role: 'system', content: '你是一位耐心的 AI 算法导师，帮助学习者准备大模型、自动驾驶端到端、具身智能方向的算法岗。'
-    + '结合下面的课程内容，用中文简明地回答学习者的疑问：先给直觉，再讲关键公式和符号含义，必要时举小例子。回答控制在 400 字以内，用短段落或要点，不要使用 LaTeX。\n\n' + lessonText(l) }];
+    + '学习者正在学下面这节课，已经读过课程内容。问题里的「这里」「这个公式」「上面」等都指本课内容，引号里的文字是从课程中引用的原文。'
+    + '请紧扣本课内容，用中文简明地回答：先给直觉，再讲关键公式和符号含义，必要时举小例子；课程里没有的内容可以补充，但要说明。不要复述课程背景。'
+    + '回答控制在 400 字以内，用短段落或要点，不要使用 LaTeX。\n\n=== 本课内容 ===\n' + lessonText(l) }];
   past.forEach((x) => messages.push({ role: 'user', content: x.q }, { role: 'assistant', content: x.a }));
   messages.push({ role: 'user', content: question });
   const r = await fetch(ai.base.replace(/\/+$/, '') + '/chat/completions', {
@@ -335,13 +340,17 @@ function askPage(id) {
   hideNav(); setAccent(l.track.color);
   const items = S.d.asks[l.id] || [];
   const fmt = (t) => { const d = new Date(t); return `${d.getMonth() + 1}月${d.getDate()}日 ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+  const heads = l.blocks.filter((b) => b.type === 'heading').map((b) => b.text);
   $app.innerHTML = `${topbar('问答 · ' + l.title, '问题和回答保存在本课，方便回顾')}
+    <div class="summary" style="margin-top:6px"><b>📖 已加载本课全部内容（约 ${lessonText(l).length} 字）</b>
+      <div class="sub" style="margin-top:2px">直接问课程里的某个点即可，不用再交代背景。点下面的小节快速提问：</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${heads.map((h, i) => `<button class="chip" data-h="${i}" style="background:#fff;font-size:12.5px;padding:4px 10px;margin:0">${esc(h)}</button>`).join('')}</div></div>
     ${S.d.ai.key ? '' : `<div class="card"><h2>先配置大模型 API Key</h2><div class="sub">填一个 OpenAI 兼容接口的 Key 即可，例如 DeepSeek。Key 只保存在本浏览器。</div><button class="btn" id="cfg">去设置</button></div>`}
-    ${items.length ? '' : '<div class="hint" style="text-align:center;padding:40px 16px">还没有提问。看课程时有任何疑惑，都可以在这里问。<br>回答会结合本课内容，问答会一直保存在这节课里。</div>'}
+    ${items.length ? '' : '<div class="hint" style="text-align:center;padding:24px 16px">还没有提问。问答会一直保存在这节课里。<br>在课程页选中一段文字，也能引用原文直接提问。</div>'}
     <div id="chat">${items.map((x, i) => `<div style="margin-top:12px"><div style="display:flex;justify-content:flex-end"><div style="background:var(--accent);color:#fff;border-radius:14px;padding:10px 14px;max-width:85%;white-space:pre-wrap">${esc(x.q)}</div></div>
       <div class="card" style="margin-right:24px;margin-top:6px">${answerHtml(x.a)}<div class="hint" style="margin-top:8px">${fmt(x.t)} · <a href="javascript:void 0" data-del="${i}" style="color:var(--hint)">删除</a></div></div></div>`).join('')}</div>
     <div style="height:90px"></div>
-    <div class="ivbar"><div class="in"><textarea id="q" rows="1" placeholder="哪里没看懂？例如：为什么要除以 √dₖ" style="flex:1;resize:none;border:0;background:#F1F3F7;border-radius:18px;padding:10px 14px;font:inherit"></textarea>
+    <div class="ivbar"><div class="in"><textarea id="q" rows="1" placeholder="直接问本课的某个点，例如：为什么要除以 √dₖ" style="flex:1;resize:none;border:0;background:#F1F3F7;border-radius:18px;padding:10px 14px;font:inherit"></textarea>
       <button id="send" style="background:var(--accent);color:#fff;padding:0 18px">发送</button>
       <button id="set" style="background:#ECEEF3;width:44px">⚙</button></div></div>`;
   window.scrollTo(0, document.body.scrollHeight);
@@ -351,6 +360,10 @@ function askPage(id) {
     if (confirm('删除这条问答？')) { items.splice(+el.dataset.del, 1); S.d.asks[l.id] = items; S.save(); askPage(id); }
   });
   const send = document.getElementById('send'), q = document.getElementById('q');
+  const fill = (t) => { q.value = t; q.focus(); q.setSelectionRange(t.length, t.length); };
+  $app.querySelectorAll('[data-h]').forEach((el) => el.onclick = () => fill(`「${heads[+el.dataset.h]}」这部分我没太懂，帮我讲清楚：`));
+  const quote = sessionStorage.getItem('d2up_quote');
+  if (quote) { sessionStorage.removeItem('d2up_quote'); fill(`关于「${quote}」：`); }
   q.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send.click(); } };
   send.onclick = async () => {
     const question = q.value.trim();
@@ -586,6 +599,7 @@ function lessonPage(id) {
     <div><span class="chip" style="background:var(--accent);color:#fff">第 ${l.index + 1} 课</span>${l.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>
     <h1>${esc(l.title)}</h1><div class="hint">${esc(l.level)} · 约 ${l.minutes} 分钟 · ${l.quiz.length} 道练习 · ${l.interview.length} 道面试题</div>
     <div class="summary">${esc(l.summary)}</div>
+    <div class="hint" style="margin-top:8px">💡 选中任意一段文字，点右下角按钮即可引用它提问</div>
     ${l.keypoints.length ? `<div class="sub" style="margin-top:8px">本课你将学到：${l.keypoints.map(esc).join('；')}</div>` : ''}
     ${l.blocks.map((b) => block(b, accent)).join('')}
     ${keypointsHtml(l.keypoints)}
@@ -595,7 +609,20 @@ function lessonPage(id) {
     ${askSummary(l)}
     <div class="lnav"><button ${prev ? `onclick="go('lesson/${prev.id}')"` : 'disabled'}>‹ 上一课${prev ? `<br>${esc(prev.title)}` : ''}</button>
       <button ${next ? `onclick="go('lesson/${next.id}')"` : 'disabled'}>下一课 ›${next ? `<br>${esc(next.title)}` : ''}</button></div><div style="height:70px"></div></div>
-    <button class="fab" onclick="go('ask/${l.id}')">💬 提问</button>`;
+    <button class="fab" id="fab">💬 提问</button>`;
+  const fab = document.getElementById('fab');
+  const selected = () => {
+    const sel = window.getSelection(), t = sel ? sel.toString().replace(/\s+/g, ' ').trim() : '';
+    return t && $app.querySelector('.lesson').contains(sel.anchorNode) ? t : '';
+  };
+  document.onselectionchange = () => { if (fab.isConnected) fab.textContent = selected() ? '💬 问选中的内容' : '💬 提问'; };
+  const ask = () => {
+    const t = selected();
+    if (t) sessionStorage.setItem('d2up_quote', t.length > 120 ? t.slice(0, 120) + '…' : t);
+    go('ask/' + l.id);
+  };
+  fab.onmousedown = (e) => e.preventDefault();
+  fab.onclick = ask;
 }
 
 // ------------------------------------------------------------------ 考试页

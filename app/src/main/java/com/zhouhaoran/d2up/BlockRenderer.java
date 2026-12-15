@@ -17,6 +17,17 @@ final class BlockRenderer {
     private final Context context;
     private final int accent;
 
+    interface OnQuote {
+        void quote(String snippet);
+    }
+
+    private OnQuote onQuote;
+
+    BlockRenderer quote(OnQuote listener) {
+        onQuote = listener;
+        return this;
+    }
+
     BlockRenderer(Context context, int accent) {
         this.context = context;
         this.accent = accent;
@@ -33,6 +44,16 @@ final class BlockRenderer {
                 continue;
             }
             View view = render(block);
+            if (view != null && onQuote != null) {
+                String snippet = Ask.snippet(block);
+                if (!snippet.isEmpty()) {
+                    view.setLongClickable(true);
+                    view.setOnLongClickListener(v -> {
+                        onQuote.quote(snippet);
+                        return true;
+                    });
+                }
+            }
             if (view != null) {
                 String type = block.optString("type");
                 int top = "heading".equals(type) ? 22 : 12;

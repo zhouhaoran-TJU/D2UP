@@ -25,7 +25,7 @@ import java.util.List;
 final class Ask {
     static final String DEFAULT_BASE = "https://api.deepseek.com/v1";
     static final String DEFAULT_MODEL = "deepseek-chat";
-    private static final int CONTEXT_CHARS = 6000;
+    private static final int CONTEXT_CHARS = 12000;
     private static final int HISTORY_TURNS = 4;
 
     static final class Item {
@@ -106,6 +106,41 @@ final class Ask {
 
     // ---- 请求 ----
     /** 把课程正文拍平成纯文本，作为回答依据。 */
+    /** 本课各小节标题，用于提问页的快捷话题。 */
+    static List<String> headings(Content.Lesson lesson) {
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < lesson.blocks.length(); i++) {
+            JSONObject b = lesson.blocks.optJSONObject(i);
+            if (b != null && "heading".equals(b.optString("type"))) {
+                out.add(b.optString("text"));
+            }
+        }
+        return out;
+    }
+
+    /** 长按某个内容块时引用的原文。 */
+    static String snippet(JSONObject b) {
+        String s = b.optString("text", "");
+        if (s.isEmpty()) {
+            s = b.optString("title", "");
+        }
+        if (s.isEmpty()) {
+            JSONArray items = b.optJSONArray("items");
+            if (items == null) {
+                items = b.optJSONArray("headers");
+            }
+            if (items != null) {
+                List<String> parts = new ArrayList<>();
+                for (int i = 0; i < items.length(); i++) {
+                    parts.add(items.optString(i));
+                }
+                s = android.text.TextUtils.join("；", parts);
+            }
+        }
+        s = s.replace("**", "").replace("`", "").replace('\n', ' ').trim();
+        return s.length() > 80 ? s.substring(0, 80) + "…" : s;
+    }
+
     static String lessonText(Content.Lesson lesson) {
         StringBuilder sb = new StringBuilder();
         sb.append("课程：").append(lesson.track.title).append(" / ").append(lesson.title).append('\n');
@@ -116,8 +151,28 @@ final class Ask {
             if (b == null) {
                 continue;
             }
+            String type = b.optString("type");
+            if ("heading".equals(type)) {
+                sb.append("\n## ").append(b.optString("text")).append('\n');
+                continue;
+            }
+            if ("diagram".equals(type) || "plot".equals(type) || "bars".equals(type)) {
+                sb.append("[图] ");
+            }
             append(sb, b.optString("title"));
             append(sb, b.optString("text"));
+            append(sb, b.optString("caption"));
+            JSONArray nodes = b.optJSONArray("nodes");
+            if (nodes != null) {
+                List<String> labels = new ArrayList<>();
+                for (int n = 0; n < nodes.length(); n++) {
+                    JSONObject node = nodes.optJSONObject(n);
+                    if (node != null) {
+                        labels.add(node.optString("label").replace('\n', ' '));
+                    }
+                }
+                sb.append("节点：").append(android.text.TextUtils.join(" → ", labels)).append('\n');
+            }
             appendArray(sb, b.optJSONArray("items"));
             appendArray(sb, b.optJSONArray("explain"));
             JSONArray rows = b.optJSONArray("rows");
@@ -157,8 +212,10 @@ final class Ask {
             JSONArray messages = new JSONArray();
             messages.put(new JSONObject().put("role", "system").put("content",
                     "你是一位耐心的 AI 算法导师，帮助学习者准备大模型、自动驾驶端到端、具身智能方向的算法岗。"
-                            + "结合下面的课程内容，用中文简明地回答学习者的疑问：先给直觉，再讲关键公式和符号含义，"
-                            + "必要时举小例子。回答控制在 400 字以内，用短段落或要点，不要使用 LaTeX。\n\n"
+                            + "学习者正在学下面这节课，已经读过课程内容。问题里的「这里」「这个公式」「上面」等都指本课内容，"
+                            + "引号里的文字是从课程中引用的原文。请紧扣本课内容，用中文简明地回答：先给直觉，再讲关键公式和符号含义，"
+                            + "必要时举小例子；课程里没有的内容可以补充，但要说明。不要复述课程背景。"
+                            + "回答控制在 400 字以内，用短段落或要点，不要使用 LaTeX。\n\n=== 本课内容 ===\n"
                             + lessonText(lesson)));
             for (int i = Math.max(0, past.size() - HISTORY_TURNS); i < past.size(); i++) {
                 messages.put(new JSONObject().put("role", "user").put("content", past.get(i).q));
