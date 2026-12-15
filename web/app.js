@@ -57,7 +57,8 @@ const S = (() => {
   let d;
   try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { d = {}; }
   d = Object.assign({ track: '', onboarded: false, done: [], best: {}, wrong: [], mastered: [], checkins: [],
-    daily: {}, seen: {}, rec: {}, last: {}, answered: 0, correct: 0 }, d);
+    daily: {}, seen: {}, rec: {}, last: {}, answered: 0, correct: 0, asks: {},
+    ai: { base: 'https://api.deepseek.com/v1', model: 'deepseek-chat', key: '' } }, d);
   const save = () => localStorage.setItem(KEY, JSON.stringify(d));
   const day = () => (d.daily[today()] ||= { lessons: 0, answers: 0, reviews: 0 });
   const toggle = (arr, v, on) => { const i = d[arr].indexOf(v); if (on && i < 0) d[arr].push(v); if (!on && i >= 0) d[arr].splice(i, 1); };
@@ -287,6 +288,96 @@ function block(b, accent) {
 }
 const keypointsHtml = (kps) => (kps && kps.length ? `<div class="keypoints"><b>本课要点</b>${kps.map((k, i) => `<div>${i + 1}. ${rich(k)}</div>`).join('')}</div>` : '');
 
+// ------------------------------------------------------------------ AI 问答
+
+function lessonText(l) {
+  const parts = [`课程：${l.track.title} / ${l.title}`, l.summary];
+  for (const b of l.blocks) {
+    for (const k of ['title', 'text']) if (b[k]) parts.push(b[k]);
+    for (const k of ['items', 'explain', 'headers']) if (b[k]) parts.push(b[k].join(' | '));
+    if (b.rows) b.rows.forEach((r) => parts.push(r.join(' | ')));
+  }
+  if (l.keypoints.length) parts.push('要点：' + l.keypoints.join('；'));
+  return parts.join('\n').slice(0, 6000);
+}
+async function askAI(l, question) {
+  const ai = S.d.ai, past = (S.d.asks[l.id] || []).slice(-4);
+  const messages = [{ role: 'system', content: '你是一位耐心的 AI 算法导师，帮助学习者准备大模型、自动驾驶端到端、具身智能方向的算法岗。'
+    + '结合下面的课程内容，用中文简明地回答学习者的疑问：先给直觉，再讲关键公式和符号含义，必要时举小例子。回答控制在 400 字以内，用短段落或要点，不要使用 LaTeX。\n\n' + lessonText(l) }];
+  past.forEach((x) => messages.push({ role: 'user', content: x.q }, { role: 'assistant', content: x.a }));
+  messages.push({ role: 'user', content: question });
+  const r = await fetch(ai.base.replace(/\/+$/, '') + '/chat/completions', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ai.key}` },
+    body: JSON.stringify({ model: ai.model, messages, temperature: 0.3 }),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`HTTP ${r.status}：${(data.error && data.error.message) || ''}`.slice(0, 200));
+  return data.choices[0].message.content.trim();
+}
+function aiSettings(onSaved) {
+  const ai = S.d.ai;
+  const field = (id, label, v, type) => `<div class="hint" style="margin-top:12px;font-weight:700">${label}</div><input id="${id}" type="${type}" value="${esc(v)}" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit">`;
+  const dlg = dialog('AI 问答设置', `<div class="sub">支持 OpenAI 兼容接口，如 DeepSeek、通义千问、火山方舟、Kimi。Key 只存在本浏览器。</div>
+    ${field('ai-base', '接口地址', ai.base, 'url')}${field('ai-model', '模型名', ai.model, 'text')}${field('ai-key', 'API Key', ai.key, 'password')}
+    <button class="btn" id="ai-save">保存</button>`);
+  dlg.querySelector('#ai-save').onclick = () => {
+    const v = (id) => dlg.querySelector(id).value.trim();
+    S.d.ai = { base: v('#ai-base') || 'https://api.deepseek.com/v1', model: v('#ai-model') || 'deepseek-chat', key: v('#ai-key') };
+    S.save(); dlg.close(); toast('已保存'); if (onSaved) onSaved();
+  };
+}
+function answerHtml(a) {
+  return a.split('\n').filter((x) => x.trim()).map((x) => `<div style="margin-top:4px">${rich(x.replace(/^#+\s*/, ''))}</div>`).join('');
+}
+function askPage(id) {
+  const l = C.lessonById[id];
+  if (!l) return go('learn');
+  hideNav(); setAccent(l.track.color);
+  const items = S.d.asks[l.id] || [];
+  const fmt = (t) => { const d = new Date(t); return `${d.getMonth() + 1}月${d.getDate()}日 ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+  $app.innerHTML = `${topbar('问答 · ' + l.title, '问题和回答保存在本课，方便回顾')}
+    ${S.d.ai.key ? '' : `<div class="card"><h2>先配置大模型 API Key</h2><div class="sub">填一个 OpenAI 兼容接口的 Key 即可，例如 DeepSeek。Key 只保存在本浏览器。</div><button class="btn" id="cfg">去设置</button></div>`}
+    ${items.length ? '' : '<div class="hint" style="text-align:center;padding:40px 16px">还没有提问。看课程时有任何疑惑，都可以在这里问。<br>回答会结合本课内容，问答会一直保存在这节课里。</div>'}
+    <div id="chat">${items.map((x, i) => `<div style="margin-top:12px"><div style="display:flex;justify-content:flex-end"><div style="background:var(--accent);color:#fff;border-radius:14px;padding:10px 14px;max-width:85%;white-space:pre-wrap">${esc(x.q)}</div></div>
+      <div class="card" style="margin-right:24px;margin-top:6px">${answerHtml(x.a)}<div class="hint" style="margin-top:8px">${fmt(x.t)} · <a href="javascript:void 0" data-del="${i}" style="color:var(--hint)">删除</a></div></div></div>`).join('')}</div>
+    <div style="height:90px"></div>
+    <div class="ivbar"><div class="in"><textarea id="q" rows="1" placeholder="哪里没看懂？例如：为什么要除以 √dₖ" style="flex:1;resize:none;border:0;background:#F1F3F7;border-radius:18px;padding:10px 14px;font:inherit"></textarea>
+      <button id="send" style="background:var(--accent);color:#fff;padding:0 18px">发送</button>
+      <button id="set" style="background:#ECEEF3;width:44px">⚙</button></div></div>`;
+  window.scrollTo(0, document.body.scrollHeight);
+  const cfg = document.getElementById('cfg'); if (cfg) cfg.onclick = () => aiSettings(() => askPage(id));
+  document.getElementById('set').onclick = () => aiSettings(() => askPage(id));
+  $app.querySelectorAll('[data-del]').forEach((el) => el.onclick = () => {
+    if (confirm('删除这条问答？')) { items.splice(+el.dataset.del, 1); S.d.asks[l.id] = items; S.save(); askPage(id); }
+  });
+  const send = document.getElementById('send'), q = document.getElementById('q');
+  q.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send.click(); } };
+  send.onclick = async () => {
+    const question = q.value.trim();
+    if (!question || send.disabled) return;
+    if (!S.d.ai.key) return aiSettings(() => askPage(id));
+    send.disabled = true; send.textContent = '思考中…';
+    const chat = document.getElementById('chat');
+    chat.insertAdjacentHTML('beforeend', `<div class="card sub" id="pending">${esc(question)}<br><br>正在思考…</div>`);
+    window.scrollTo(0, document.body.scrollHeight);
+    try {
+      const a = await askAI(l, question);
+      (S.d.asks[l.id] ||= []).push({ q: question, a, t: Date.now() }); S.save();
+      askPage(id);
+    } catch (e) {
+      document.getElementById('pending').remove();
+      send.disabled = false; send.textContent = '发送';
+      alert(`提问失败：${e.message}\n\n请检查网络、接口地址、模型名和 Key。部分接口不允许浏览器直接调用（跨域），可改用 App。`);
+    }
+  };
+}
+function askSummary(l) {
+  const items = S.d.asks[l.id] || [];
+  return `<div class="card" style="cursor:pointer" onclick="go('ask/${l.id}')"><div class="row"><h2 class="grow">我的提问（${items.length}）</h2><span style="color:var(--accent);font-size:13px">${items.length ? '全部 ›' : '去提问 ›'}</span></div>
+    ${items.length ? items.slice(-3).map((x) => `<div style="margin-top:10px;font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Q：${esc(x.q)}</div><div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.a.replace(/\n/g, ' '))}</div>`).join('')
+      : '<div class="sub" style="margin-top:6px">学习中有疑惑，点右下角「提问」，AI 会结合本课内容回答，问答会留在这节课里。</div>'}</div>`;
+}
+
 // ------------------------------------------------------------------ 路由
 
 function go(hash) { location.hash = hash; }
@@ -299,6 +390,7 @@ function route() {
   const track = C.trackById[S.d.track] || C.tracks[0];
   setAccent(track.color);
   if (parts[0] === 'lesson') return lessonPage(parts[1]);
+  if (parts[0] === 'ask') return askPage(parts[1]);
   if (parts[0] === 'quiz') return quizPage(q);
   if (parts[0] === 'interview') return interviewPage(q);
   return home(parts[0] || 'learn', track);
@@ -406,8 +498,10 @@ function home(tab, track) {
     `<div class="sub">${esc(track.intro)}</div>${track.jd.map((j) => `<h2 style="color:var(--accent);margin-top:16px">${esc(j.role)}</h2>${j.points.map((p) => `<div style="margin-top:4px">• ${esc(p)}</div>`).join('')}`).join('')}`);
   document.getElementById('settings').onclick = () => {
     const dlg = dialog('设置', `<div class="action" id="s-apk"><div class="grow"><div class="t">下载安卓 App</div><div class="hint">离线可用，App 内可检查更新</div></div></div>
+      <div class="action" id="s-ai"><div class="grow"><div class="t">AI 问答设置</div><div class="hint">${S.d.ai.key ? '已配置 · ' + esc(S.d.ai.model) : '未配置，学习时提问需要 API Key'}</div></div></div>
       <div class="action" id="s-track"><div class="grow"><div class="t">重新选择主攻方向</div><div class="hint">当前：${esc(track.title)}</div></div></div>
       <div class="hint" style="margin-top:12px">网页版进度保存在本浏览器，和 App 不互通。</div>`);
+    dlg.querySelector('#s-ai').onclick = () => { dlg.close(); aiSettings(); };
     dlg.querySelector('#s-apk').onclick = () => { location.href = APK_URL; };
     dlg.querySelector('#s-track').onclick = () => { dlg.close(); S.d.onboarded = false; S.save(); route(); };
   };
@@ -498,8 +592,10 @@ function lessonPage(id) {
     <div style="text-align:center;margin-top:20px;font-size:12.5px;color:${done ? 'var(--green)' : 'var(--sub)'}">${done ? `✓ 已完成本课 · 考试最佳 ${Math.max(best, 0)}%` : `考完 ${l.quiz.length} 道题即完成本课，题目都来自上面的内容`}</div>
     <button class="btn ${done ? 'soft' : ''}" style="margin-top:8px" onclick="go('quiz?mode=lesson&lesson=${l.id}')">${done ? `重新考试（${l.quiz.length} 题）` : '学完了，开始课后考试'}</button>
     <div class="action" onclick="go('interview?mode=lesson&key=${l.id}')" style="justify-content:center;text-align:center;margin-top:10px"><div><div class="t" style="color:#7C5CFF">面试问答练习</div><div class="sub">${l.interview.length} 道开放题，练习口述表达</div></div></div>
+    ${askSummary(l)}
     <div class="lnav"><button ${prev ? `onclick="go('lesson/${prev.id}')"` : 'disabled'}>‹ 上一课${prev ? `<br>${esc(prev.title)}` : ''}</button>
-      <button ${next ? `onclick="go('lesson/${next.id}')"` : 'disabled'}>下一课 ›${next ? `<br>${esc(next.title)}` : ''}</button></div></div>`;
+      <button ${next ? `onclick="go('lesson/${next.id}')"` : 'disabled'}>下一课 ›${next ? `<br>${esc(next.title)}` : ''}</button></div><div style="height:70px"></div></div>
+    <button class="fab" onclick="go('ask/${l.id}')">💬 提问</button>`;
 }
 
 // ------------------------------------------------------------------ 考试页

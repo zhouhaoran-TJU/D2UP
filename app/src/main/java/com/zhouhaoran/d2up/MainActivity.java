@@ -354,6 +354,11 @@ public final class MainActivity extends BaseActivity {
             dialog.dismiss();
             Updater.check(this, true);
         }));
+        box.addView(settingRow("AI 问答设置", new Ask(this).configured() ? "已配置 · " + new Ask(this).model()
+                : "未配置，学习时提问需要 API Key", () -> {
+            dialog.dismiss();
+            Ask.showConfig(this, null);
+        }));
         box.addView(settingRow("网页版", "浏览器里也能学，进度各自保存", () -> {
             dialog.dismiss();
             startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Updater.WEB_URL)));

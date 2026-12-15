@@ -19,6 +19,7 @@
         <activity android:name=".LessonActivity" android:exported="false" />
         <activity android:name=".QuizActivity" android:exported="false" />
         <activity android:name=".InterviewActivity" android:exported="false" />
+        <activity android:name=".AskActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <provider
             android:name=".ApkProvider"
             android:authorities="${applicationId}.apkprovider"

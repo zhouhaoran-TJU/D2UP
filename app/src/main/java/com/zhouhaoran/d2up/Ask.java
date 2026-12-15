@@ -1,0 +1,235 @@
+package com.zhouhaoran.d2up;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.text.InputType;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+/** 课程内 AI 问答：OpenAI 兼容接口配置、按课程保存的问答记录、请求。 */
+final class Ask {
+    static final String DEFAULT_BASE = "https://api.deepseek.com/v1";
+    static final String DEFAULT_MODEL = "deepseek-chat";
+    private static final int CONTEXT_CHARS = 6000;
+    private static final int HISTORY_TURNS = 4;
+
+    static final class Item {
+        String q;
+        String a;
+        long time;
+    }
+
+    private final SharedPreferences prefs;
+
+    Ask(Context context) {
+        prefs = context.getApplicationContext().getSharedPreferences("d2up_ask", Context.MODE_PRIVATE);
+    }
+
+    // ---- 配置 ----
+    String base() {
+        return prefs.getString("base", DEFAULT_BASE);
+    }
+
+    String model() {
+        return prefs.getString("model", DEFAULT_MODEL);
+    }
+
+    String key() {
+        return prefs.getString("key", "");
+    }
+
+    boolean configured() {
+        return !key().trim().isEmpty();
+    }
+
+    void save(String base, String model, String key) {
+        prefs.edit().putString("base", base.trim().isEmpty() ? DEFAULT_BASE : base.trim())
+                .putString("model", model.trim().isEmpty() ? DEFAULT_MODEL : model.trim())
+                .putString("key", key.trim()).apply();
+    }
+
+    // ---- 记录 ----
+    List<Item> history(String lessonId) {
+        List<Item> out = new ArrayList<>();
+        try {
+            JSONArray array = new JSONArray(prefs.getString("h_" + lessonId, "[]"));
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject o = array.getJSONObject(i);
+                Item item = new Item();
+                item.q = o.optString("q");
+                item.a = o.optString("a");
+                item.time = o.optLong("t");
+                out.add(item);
+            }
+        } catch (JSONException ignored) {
+        }
+        return out;
+    }
+
+    void add(String lessonId, String q, String a) {
+        try {
+            JSONArray array = new JSONArray(prefs.getString("h_" + lessonId, "[]"));
+            array.put(new JSONObject().put("q", q).put("a", a).put("t", System.currentTimeMillis()));
+            prefs.edit().putString("h_" + lessonId, array.toString()).apply();
+        } catch (JSONException ignored) {
+        }
+    }
+
+    void remove(String lessonId, int index) {
+        try {
+            JSONArray array = new JSONArray(prefs.getString("h_" + lessonId, "[]"));
+            JSONArray kept = new JSONArray();
+            for (int i = 0; i < array.length(); i++) {
+                if (i != index) {
+                    kept.put(array.get(i));
+                }
+            }
+            prefs.edit().putString("h_" + lessonId, kept.toString()).apply();
+        } catch (JSONException ignored) {
+        }
+    }
+
+    // ---- 请求 ----
+    /** 把课程正文拍平成纯文本，作为回答依据。 */
+    static String lessonText(Content.Lesson lesson) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("课程：").append(lesson.track.title).append(" / ").append(lesson.title).append('\n');
+        sb.append(lesson.summary).append('\n');
+        JSONArray blocks = lesson.blocks;
+        for (int i = 0; i < blocks.length() && sb.length() < CONTEXT_CHARS; i++) {
+            JSONObject b = blocks.optJSONObject(i);
+            if (b == null) {
+                continue;
+            }
+            append(sb, b.optString("title"));
+            append(sb, b.optString("text"));
+            appendArray(sb, b.optJSONArray("items"));
+            appendArray(sb, b.optJSONArray("explain"));
+            JSONArray rows = b.optJSONArray("rows");
+            if (rows != null) {
+                appendArray(sb, b.optJSONArray("headers"));
+                for (int r = 0; r < rows.length(); r++) {
+                    appendArray(sb, rows.optJSONArray(r));
+                }
+            }
+        }
+        if (!lesson.keypoints.isEmpty()) {
+            sb.append("要点：").append(android.text.TextUtils.join("；", lesson.keypoints));
+        }
+        return sb.length() > CONTEXT_CHARS ? sb.substring(0, CONTEXT_CHARS) : sb.toString();
+    }
+
+    private static void append(StringBuilder sb, String s) {
+        if (s != null && !s.isEmpty()) {
+            sb.append(s).append('\n');
+        }
+    }
+
+    private static void appendArray(StringBuilder sb, JSONArray a) {
+        if (a == null) {
+            return;
+        }
+        List<String> parts = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            parts.add(a.optString(i));
+        }
+        sb.append(android.text.TextUtils.join(" | ", parts)).append('\n');
+    }
+
+    /** 同步调用，需在后台线程执行。 */
+    String ask(Content.Lesson lesson, List<Item> past, String question) throws IOException {
+        try {
+            JSONArray messages = new JSONArray();
+            messages.put(new JSONObject().put("role", "system").put("content",
+                    "你是一位耐心的 AI 算法导师，帮助学习者准备大模型、自动驾驶端到端、具身智能方向的算法岗。"
+                            + "结合下面的课程内容，用中文简明地回答学习者的疑问：先给直觉，再讲关键公式和符号含义，"
+                            + "必要时举小例子。回答控制在 400 字以内，用短段落或要点，不要使用 LaTeX。\n\n"
+                            + lessonText(lesson)));
+            for (int i = Math.max(0, past.size() - HISTORY_TURNS); i < past.size(); i++) {
+                messages.put(new JSONObject().put("role", "user").put("content", past.get(i).q));
+                messages.put(new JSONObject().put("role", "assistant").put("content", past.get(i).a));
+            }
+            messages.put(new JSONObject().put("role", "user").put("content", question));
+            JSONObject body = new JSONObject().put("model", model()).put("messages", messages)
+                    .put("temperature", 0.3);
+            String url = base().replaceAll("/+$", "") + "/chat/completions";
+            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(90000);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setRequestProperty("Authorization", "Bearer " + key());
+            try (OutputStream out = c.getOutputStream()) {
+                out.write(body.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            int code = c.getResponseCode();
+            InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
+            String text = in == null ? "" : Repo.readAll(in);
+            c.disconnect();
+            if (code >= 400) {
+                String msg = text;
+                try {
+                    msg = new JSONObject(text).getJSONObject("error").optString("message", text);
+                } catch (JSONException ignored) {
+                }
+                throw new IOException("HTTP " + code + "：" + (msg.length() > 160 ? msg.substring(0, 160) : msg));
+            }
+            return new JSONObject(text).getJSONArray("choices").getJSONObject(0)
+                    .getJSONObject("message").getString("content").trim();
+        } catch (JSONException exception) {
+            throw new IOException("返回格式无法解析", exception);
+        }
+    }
+
+    // ---- 设置对话框 ----
+    static void showConfig(Activity activity, Runnable onSaved) {
+        Ask ask = new Ask(activity);
+        LinearLayout box = Ui.vertical(activity);
+        int pad = Ui.dp(activity, 20);
+        box.setPadding(pad, Ui.dp(activity, 4), pad, 0);
+        box.addView(Ui.text(activity, "支持 OpenAI 兼容接口，如 DeepSeek、通义千问、火山方舟、Kimi。"
+                + "Key 只存在本机。", 12.5f, Ui.SUB, false));
+        EditText base = field(activity, box, "接口地址", ask.base(), false);
+        EditText model = field(activity, box, "模型名", ask.model(), false);
+        EditText key = field(activity, box, "API Key", ask.key(), true);
+        new AlertDialog.Builder(activity)
+                .setTitle("AI 问答设置")
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存", (d, w) -> {
+                    ask.save(base.getText().toString(), model.getText().toString(), key.getText().toString());
+                    if (onSaved != null) {
+                        onSaved.run();
+                    }
+                })
+                .show();
+    }
+
+    private static EditText field(Activity activity, LinearLayout box, String label, String value, boolean secret) {
+        box.addView(Ui.text(activity, label, 12, Ui.SUB, true), Ui.matchWrap(activity, 12));
+        EditText edit = new EditText(activity);
+        edit.setText(value);
+        edit.setSingleLine(true);
+        edit.setTextSize(14);
+        edit.setInputType(secret ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
+                : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        box.addView(edit, Ui.matchWrap(activity, 0));
+        return edit;
+    }
+}

@@ -15,6 +15,7 @@ public final class LessonActivity extends BaseActivity {
     private int accent;
     private TextView doneButton;
     private TextView quizEntry;
+    private LinearLayout askBox;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -70,6 +71,9 @@ public final class LessonActivity extends BaseActivity {
                 () -> startActivity(InterviewActivity.lesson(this, lesson.id)));
         body.addView(iv, Ui.matchWrap(this, 10));
 
+        askBox = Ui.card(this);
+        body.addView(askBox, Ui.matchWrap(this, 10));
+
         LinearLayout nav = Ui.horizontal(this);
         Content.Lesson prev = lesson.index > 0 ? lesson.track.lessons.get(lesson.index - 1) : null;
         Content.Lesson next = lesson.index + 1 < lesson.track.lessons.size()
@@ -79,6 +83,18 @@ public final class LessonActivity extends BaseActivity {
         np.leftMargin = dp(10);
         nav.addView(navButton(next, "下一课 ›"), np);
         body.addView(nav, Ui.matchWrap(this, 12));
+        body.setPadding(body.getPaddingLeft(), body.getPaddingTop(), body.getPaddingRight(), dp(88));
+
+        TextView fab = Ui.text(this, "💬 提问", 15, 0xFFFFFFFF, true);
+        fab.setGravity(Gravity.CENTER);
+        fab.setPadding(dp(18), dp(12), dp(18), dp(12));
+        Ui.clickable(fab, accent, 24);
+        fab.setElevation(dp(6));
+        fab.setOnClickListener(v -> startActivity(AskActivity.open(this, lesson.id)));
+        android.widget.FrameLayout.LayoutParams fp = new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        fp.setMargins(0, 0, dp(18), dp(28));
+        ((ViewGroup) findViewById(android.R.id.content)).addView(fab, fp);
         refresh();
     }
 
@@ -90,7 +106,34 @@ public final class LessonActivity extends BaseActivity {
         }
     }
 
+    private void refreshAsk() {
+        askBox.removeAllViews();
+        java.util.List<Ask.Item> items = new Ask(this).history(lesson.id);
+        LinearLayout head = Ui.horizontal(this);
+        head.addView(Ui.text(this, "我的提问（" + items.size() + "）", 15, Ui.TEXT, true), Ui.weight(1));
+        head.addView(Ui.text(this, items.isEmpty() ? "去提问 ›" : "全部 ›", 13, accent, false));
+        askBox.addView(head);
+        if (items.isEmpty()) {
+            askBox.addView(Ui.text(this, "学习中有疑惑，点右下角「提问」，AI 会结合本课内容回答，问答会留在这节课里。",
+                    12.5f, Ui.SUB, false), Ui.matchWrap(this, 6));
+        }
+        for (int i = Math.max(0, items.size() - 3); i < items.size(); i++) {
+            Ask.Item item = items.get(i);
+            TextView q = Ui.text(this, "Q：" + item.q, 13.5f, Ui.TEXT, true);
+            q.setMaxLines(2);
+            q.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            askBox.addView(q, Ui.matchWrap(this, 10));
+            TextView a = Ui.text(this, Ui.rich(item.a.replace("\n", " "), accent), 12.5f, Ui.SUB, false);
+            a.setMaxLines(2);
+            a.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            askBox.addView(a, Ui.matchWrap(this, 2));
+        }
+        Ui.clickable(askBox, Ui.CARD, 16);
+        askBox.setOnClickListener(v -> startActivity(AskActivity.open(this, lesson.id)));
+    }
+
     private void refresh() {
+        refreshAsk();
         boolean done = store.isDone(lesson.id);
         int best = store.bestScore(lesson.id);
         doneButton.setText(done ? "重新考试（" + lesson.quiz.size() + " 题）" : "学完了，开始课后考试");
