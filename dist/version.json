@@ -1,8 +1,8 @@
 {
-  "versionCode": 5,
-  "versionName": "1.4-beta",
+  "versionCode": 6,
+  "versionName": "1.5-beta",
   "apkUrl": "https://github.com/zhouhaoran-TJU/D2UP/raw/main/dist/D2UP-beta.apk",
-  "apkSize": 455685,
-  "sha256": "6d6b7449a9cf1aafd138ce0b3eaf16def880d5f921ed92795db63df1a65df4c9",
-  "notes": "提问时自动加载本课全部内容，直接问课程里的点即可；课程页长按段落、公式或图可引用原文提问；提问页可点小节标题快速提问。"
+  "apkSize": 459341,
+  "sha256": "582bdb4aa926aafc7205f6ad53abb1525c3622dc8eb35e9d8894e9f04b8e5adc",
+  "notes": "问答变笔记：引用原文提问后，课程里的这段原文会加下划线，点开即可查看关联问答并继续追问；长按段落可选取其中一部分引用。"
 }

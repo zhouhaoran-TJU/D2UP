@@ -21,11 +21,108 @@ final class BlockRenderer {
         void quote(String snippet);
     }
 
-    private OnQuote onQuote;
+    interface OnBlockQuote {
+        void quote(int blockIndex, JSONObject block);
+    }
 
-    BlockRenderer quote(OnQuote listener) {
+    interface OnNote {
+        void open(int blockIndex, String quote);
+    }
+
+    /** 某个块上的笔记：引用原文 -> 条数。 */
+    private java.util.Map<Integer, java.util.Map<String, Integer>> notes = new java.util.HashMap<>();
+    private OnBlockQuote onQuote;
+    private OnNote onNote;
+
+    BlockRenderer quote(OnBlockQuote listener) {
         onQuote = listener;
         return this;
+    }
+
+    BlockRenderer notes(java.util.List<Ask.Item> items, OnNote listener) {
+        notes = new java.util.HashMap<>();
+        for (Ask.Item item : items) {
+            if (item.block >= 0 && !item.quote.isEmpty()) {
+                java.util.Map<String, Integer> m = notes.get(item.block);
+                if (m == null) {
+                    m = new java.util.LinkedHashMap<>();
+                    notes.put(item.block, m);
+                }
+                Integer n = m.get(item.quote);
+                m.put(item.quote, n == null ? 1 : n + 1);
+            }
+        }
+        onNote = listener;
+        return this;
+    }
+
+    /** 在块内所有文字里给引用原文加下划线，可点击打开笔记；返回没找到位置的引用。 */
+    private java.util.List<String> underline(View view, int blockIndex, java.util.Map<String, Integer> quotes) {
+        java.util.List<TextView> texts = new java.util.ArrayList<>();
+        collect(view, texts);
+        java.util.List<String> missing = new java.util.ArrayList<>();
+        for (String quote : quotes.keySet()) {
+            boolean found = false;
+            for (TextView tv : texts) {
+                CharSequence text = tv.getText();
+                int at = text.toString().indexOf(quote);
+                if (at < 0) {
+                    continue;
+                }
+                android.text.SpannableString span = new android.text.SpannableString(text);
+                int end = at + quote.length();
+                span.setSpan(new android.text.style.BackgroundColorSpan(Ui.light(accent, 0.82f)), at, end, 0);
+                span.setSpan(new android.text.style.ClickableSpan() {
+                    @Override
+                    public void onClick(View widget) {
+                        if (onNote != null) {
+                            onNote.open(blockIndex, quote);
+                        }
+                    }
+
+                    @Override
+                    public void updateDrawState(android.text.TextPaint ds) {
+                        ds.setUnderlineText(true);
+                        ds.setColor(ds.getColor());
+                    }
+                }, at, end, 0);
+                tv.setText(span);
+                tv.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+                tv.setHighlightColor(0x00000000);
+                found = true;
+                break;
+            }
+            if (!found) {
+                missing.add(quote);
+            }
+        }
+        return missing;
+    }
+
+    private static void collect(View view, java.util.List<TextView> out) {
+        if (view instanceof TextView) {
+            out.add((TextView) view);
+        } else if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) view;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                collect(g.getChildAt(i), out);
+            }
+        }
+    }
+
+    /** 找不到原文位置时（图、跨段引用），在块下方显示笔记标记。 */
+    private View noteBadge(int blockIndex, java.util.List<String> quotes, java.util.Map<String, Integer> counts) {
+        LinearLayout box = Ui.vertical(context);
+        for (String quote : quotes) {
+            TextView t = Ui.text(context, "📝 " + Ask.shortQuote(quote) + (counts.get(quote) > 1
+                    ? "（" + counts.get(quote) + " 条）" : ""), 12.5f, Ui.dark(accent, 0.3f), false);
+            t.setPaintFlags(t.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+            t.setPadding(dp(10), dp(6), dp(10), dp(6));
+            Ui.clickable(t, Ui.light(accent, 0.88f), 8);
+            t.setOnClickListener(v -> onNote.open(blockIndex, quote));
+            box.addView(t, Ui.matchWrap(context, 4));
+        }
+        return box;
     }
 
     BlockRenderer(Context context, int accent) {
@@ -44,20 +141,31 @@ final class BlockRenderer {
                 continue;
             }
             View view = render(block);
-            if (view != null && onQuote != null) {
-                String snippet = Ask.snippet(block);
-                if (!snippet.isEmpty()) {
-                    view.setLongClickable(true);
-                    view.setOnLongClickListener(v -> {
-                        onQuote.quote(snippet);
-                        return true;
-                    });
+            if (view == null) {
+                continue;
+            }
+            final int index = i;
+            if (onQuote != null && !"heading".equals(block.optString("type"))) {
+                View.OnLongClickListener longClick = v -> {
+                    onQuote.quote(index, block);
+                    return true;
+                };
+                view.setOnLongClickListener(longClick);
+                java.util.List<TextView> texts = new java.util.ArrayList<>();
+                collect(view, texts);
+                for (TextView tv : texts) {
+                    tv.setOnLongClickListener(longClick);
                 }
             }
-            if (view != null) {
-                String type = block.optString("type");
-                int top = "heading".equals(type) ? 22 : 12;
-                parent.addView(view, Ui.matchWrap(context, i == 0 ? 4 : top));
+            String type = block.optString("type");
+            int top = "heading".equals(type) ? 22 : 12;
+            parent.addView(view, Ui.matchWrap(context, i == 0 ? 4 : top));
+            java.util.Map<String, Integer> quotes = notes.get(i);
+            if (quotes != null && onNote != null) {
+                java.util.List<String> missing = underline(view, i, quotes);
+                if (!missing.isEmpty()) {
+                    parent.addView(noteBadge(i, missing, quotes), Ui.matchWrap(context, 4));
+                }
             }
         }
     }

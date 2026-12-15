@@ -16,6 +16,8 @@ public final class LessonActivity extends BaseActivity {
     private TextView doneButton;
     private TextView quizEntry;
     private LinearLayout askBox;
+    private LinearLayout blocksBox;
+    private int noteCount = -1;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -54,11 +56,12 @@ public final class LessonActivity extends BaseActivity {
             body.addView(preview, Ui.matchWrap(this, 8));
         }
 
-        TextView quoteHint = Ui.text(this, "💡 长按任意段落、公式或图，可直接引用它来提问", 12, Ui.HINT, false);
+        TextView quoteHint = Ui.text(this, "💡 长按任意段落、公式或图，选取原文提问；提过问的原文会加下划线，点开看笔记",
+                12, Ui.HINT, false);
         body.addView(quoteHint, Ui.matchWrap(this, 6));
-        new BlockRenderer(this, accent)
-                .quote(s -> startActivity(AskActivity.open(this, lesson.id).putExtra("quote", s)))
-                .renderAll(body, lesson.blocks);
+        blocksBox = Ui.vertical(this);
+        body.addView(blocksBox, Ui.matchWrap(this, 0));
+        renderBlocks();
 
         if (!lesson.keypoints.isEmpty()) {
             body.addView(QuizActivity.keypoints(this, lesson.keypoints, accent), Ui.matchWrap(this, 28));
@@ -110,6 +113,82 @@ public final class LessonActivity extends BaseActivity {
         }
     }
 
+    /** 重新渲染正文，带上最新的笔记下划线。 */
+    private void renderBlocks() {
+        java.util.List<Ask.Item> items = new Ask(this).history(lesson.id);
+        noteCount = items.size();
+        blocksBox.removeAllViews();
+        new BlockRenderer(this, accent)
+                .quote(this::pickQuote)
+                .notes(items, this::openNote)
+                .renderAll(blocksBox, lesson.blocks);
+    }
+
+    /** 长按内容块：弹出原文，可选中一部分或整段引用提问。 */
+    private void pickQuote(int blockIndex, org.json.JSONObject block) {
+        String full = Ask.blockText(block);
+        if (full.isEmpty()) {
+            return;
+        }
+        TextView text = Ui.text(this, full, 15, Ui.TEXT, false);
+        text.setTextIsSelectable(true);
+        text.setPadding(dp(22), dp(8), dp(22), dp(8));
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        LinearLayout box = Ui.vertical(this);
+        box.addView(Ui.text(this, "拖动选中想问的部分；不选则引用整段", 12, Ui.HINT, false));
+        box.addView(text, Ui.matchWrap(this, 6));
+        box.setPadding(dp(4), 0, dp(4), 0);
+        scroll.addView(box);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("引用原文提问")
+                .setView(scroll)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("提问", (d, w) -> {
+                    int s = Math.max(0, Math.min(text.getSelectionStart(), text.getSelectionEnd()));
+                    int e = Math.max(text.getSelectionStart(), text.getSelectionEnd());
+                    String quote = e > s ? full.substring(s, e).trim() : full;
+                    if (quote.length() > 300) {
+                        quote = quote.substring(0, 300);
+                    }
+                    startActivity(AskActivity.open(this, lesson.id).putExtra("quote", quote).putExtra("block", blockIndex));
+                })
+                .show();
+    }
+
+    /** 点下划线：查看这段原文关联的问答笔记。 */
+    private void openNote(int blockIndex, String quote) {
+        java.util.List<Ask.Item> items = new Ask(this).history(lesson.id);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        LinearLayout box = Ui.vertical(this);
+        box.setPadding(dp(22), dp(4), dp(22), dp(8));
+        TextView ref = Ui.text(this, "「" + Ask.shortQuote(quote) + "」", 13, Ui.SUB, false);
+        ref.setBackground(Ui.round(this, Ui.light(accent, 0.9f), 8));
+        ref.setPadding(dp(10), dp(6), dp(10), dp(6));
+        box.addView(ref);
+        for (Ask.Item item : items) {
+            if (item.block != blockIndex || !item.quote.equals(quote)) {
+                continue;
+            }
+            box.addView(Ui.text(this, "Q：" + item.q, 14.5f, Ui.TEXT, true), Ui.matchWrap(this, 14));
+            for (String line : item.a.split("\n")) {
+                if (!line.trim().isEmpty()) {
+                    box.addView(Ui.text(this, Ui.rich(line.replaceFirst("^#+\\s*", ""), accent), 14, 0xFF2B3040, false),
+                            Ui.matchWrap(this, 4));
+                }
+            }
+            box.addView(Ui.text(this, android.text.format.DateFormat.format("M月d日 HH:mm", item.time), 11, Ui.HINT,
+                    false), Ui.matchWrap(this, 4));
+        }
+        scroll.addView(box);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("📝 笔记")
+                .setView(scroll)
+                .setNegativeButton("关闭", null)
+                .setPositiveButton("继续追问", (d, w) -> startActivity(AskActivity.open(this, lesson.id)
+                        .putExtra("quote", quote).putExtra("block", blockIndex)))
+                .show();
+    }
+
     private void refreshAsk() {
         askBox.removeAllViews();
         java.util.List<Ask.Item> items = new Ask(this).history(lesson.id);
@@ -138,6 +217,9 @@ public final class LessonActivity extends BaseActivity {
 
     private void refresh() {
         refreshAsk();
+        if (noteCount >= 0 && noteCount != new Ask(this).history(lesson.id).size()) {
+            renderBlocks();
+        }
         boolean done = store.isDone(lesson.id);
         int best = store.bestScore(lesson.id);
         doneButton.setText(done ? "重新考试（" + lesson.quiz.size() + " 题）" : "学完了，开始课后考试");

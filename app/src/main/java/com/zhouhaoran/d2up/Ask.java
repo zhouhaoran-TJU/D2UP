@@ -32,6 +32,10 @@ final class Ask {
         String q;
         String a;
         long time;
+        /** 提问时引用的课程原文，没有引用为空。 */
+        String quote = "";
+        /** 引用所在的内容块下标，没有引用为 -1。 */
+        int block = -1;
     }
 
     private final SharedPreferences prefs;
@@ -74,6 +78,8 @@ final class Ask {
                 item.q = o.optString("q");
                 item.a = o.optString("a");
                 item.time = o.optLong("t");
+                item.quote = o.optString("quote", "");
+                item.block = o.optInt("block", -1);
                 out.add(item);
             }
         } catch (JSONException ignored) {
@@ -81,10 +87,14 @@ final class Ask {
         return out;
     }
 
-    void add(String lessonId, String q, String a) {
+    void add(String lessonId, String q, String a, String quote, int block) {
         try {
             JSONArray array = new JSONArray(prefs.getString("h_" + lessonId, "[]"));
-            array.put(new JSONObject().put("q", q).put("a", a).put("t", System.currentTimeMillis()));
+            JSONObject o = new JSONObject().put("q", q).put("a", a).put("t", System.currentTimeMillis());
+            if (quote != null && !quote.isEmpty() && block >= 0) {
+                o.put("quote", quote).put("block", block);
+            }
+            array.put(o);
             prefs.edit().putString("h_" + lessonId, array.toString()).apply();
         } catch (JSONException ignored) {
         }
@@ -116,6 +126,51 @@ final class Ask {
             }
         }
         return out;
+    }
+
+    /** 内容块显示出来的纯文本（与界面上看到的一致），用于选取引用。 */
+    static String blockText(JSONObject b) {
+        StringBuilder sb = new StringBuilder();
+        String type = b.optString("type");
+        if (b.has("title")) {
+            sb.append(b.optString("title"));
+        }
+        if (b.has("text")) {
+            appendLine(sb, "text".equals(type) || "tip".equals(type)
+                    ? Ui.rich(b.optString("text"), 0).toString() : b.optString("text"));
+        }
+        for (String key : new String[]{"items", "explain", "headers"}) {
+            JSONArray a = b.optJSONArray(key);
+            for (int i = 0; a != null && i < a.length(); i++) {
+                appendLine(sb, Ui.rich(a.optString(i), 0).toString());
+            }
+        }
+        JSONArray rows = b.optJSONArray("rows");
+        for (int r = 0; rows != null && r < rows.length(); r++) {
+            JSONArray row = rows.optJSONArray(r);
+            List<String> cells = new ArrayList<>();
+            for (int c = 0; row != null && c < row.length(); c++) {
+                cells.add(row.optString(c));
+            }
+            appendLine(sb, android.text.TextUtils.join(" | ", cells));
+        }
+        if (b.has("caption")) {
+            appendLine(sb, b.optString("caption"));
+        }
+        return sb.toString().trim();
+    }
+
+    private static void appendLine(StringBuilder sb, String s) {
+        if (sb.length() > 0) {
+            sb.append('\n');
+        }
+        sb.append(s);
+    }
+
+    /** 引用原文的简短显示。 */
+    static String shortQuote(String quote) {
+        String s = quote.replace('\n', ' ').trim();
+        return s.length() > 60 ? s.substring(0, 60) + "…" : s;
     }
 
     /** 长按某个内容块时引用的原文。 */

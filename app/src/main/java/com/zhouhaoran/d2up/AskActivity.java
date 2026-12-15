@@ -36,6 +36,9 @@ public final class AskActivity extends BaseActivity {
     private EditText input;
     private TextView send;
     private boolean busy;
+    /** 本次提问引用的原文和块下标，发送后清空。 */
+    private String quote = "";
+    private int quoteBlock = -1;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -83,9 +86,11 @@ public final class AskActivity extends BaseActivity {
         inputBar.addView(send, sp);
         root.addView(inputBar);
         setContentView(root);
-        String quote = getIntent().getStringExtra("quote");
-        if (quote != null) {
-            fill("关于「" + quote + "」：");
+        String q = getIntent().getStringExtra("quote");
+        if (q != null && !q.isEmpty()) {
+            quote = q;
+            quoteBlock = getIntent().getIntExtra("block", -1);
+            fill("关于「" + Ask.shortQuote(q) + "」：");
         }
         render();
     }
@@ -148,6 +153,17 @@ public final class AskActivity extends BaseActivity {
 
     private View bubble(Ask.Item item, int index) {
         LinearLayout box = Ui.vertical(this);
+        if (!item.quote.isEmpty()) {
+            TextView ref = Ui.text(this, "📝 原文：" + Ask.shortQuote(item.quote), 12, Ui.SUB, false);
+            ref.setBackground(Ui.round(this, Ui.light(accent, 0.9f), 8));
+            ref.setPadding(dp(10), dp(4), dp(10), dp(4));
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rp.gravity = Gravity.END;
+            rp.leftMargin = dp(48);
+            rp.bottomMargin = dp(4);
+            box.addView(ref, rp);
+        }
         TextView q = Ui.text(this, item.q, 15, 0xFFFFFFFF, false);
         q.setBackground(Ui.round(this, accent, 14));
         q.setPadding(dp(14), dp(10), dp(14), dp(10));
@@ -214,7 +230,9 @@ public final class AskActivity extends BaseActivity {
                     return;
                 }
                 if (a != null) {
-                    ask.add(lesson.id, question, a);
+                    ask.add(lesson.id, question, a, quote, quoteBlock);
+                    quote = "";
+                    quoteBlock = -1;
                     input.setText("");
                     render();
                 } else {
