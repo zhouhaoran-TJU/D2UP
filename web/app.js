@@ -57,11 +57,15 @@ const S = (() => {
   let d;
   try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { d = {}; }
   d = Object.assign({ track: '', onboarded: false, done: [], best: {}, wrong: [], mastered: [], checkins: [],
-    daily: {}, seen: {}, rec: {}, last: {}, answered: 0, correct: 0, asks: {},
+    daily: {}, seen: {}, rec: {}, last: {}, answered: 0, correct: 0, asks: {}, flags: {}, askDel: [],
     ai: { base: 'https://api.deepseek.com/v1', model: 'deepseek-chat', key: '' } }, d);
-  const save = () => localStorage.setItem(KEY, JSON.stringify(d));
+  const save = () => { localStorage.setItem(KEY, JSON.stringify(d)); try { Sync.soon(); } catch (e) { /* 初始化前 */ } };
   const day = () => (d.daily[today()] ||= { lessons: 0, answers: 0, reviews: 0 });
-  const toggle = (arr, v, on) => { const i = d[arr].indexOf(v); if (on && i < 0) d[arr].push(v); if (!on && i >= 0) d[arr].splice(i, 1); };
+  const toggle = (arr, v, on) => {
+    const i = d[arr].indexOf(v);
+    if (on && i < 0) d[arr].push(v); else if (!on && i >= 0) d[arr].splice(i, 1); else return;
+    if (arr === 'wrong' || arr === 'mastered') d.flags[(arr === 'wrong' ? 'w:' : 'm:') + v] = [on ? 1 : 0, Date.now()];
+  };
   return {
     d, save,
     isDone: (id) => d.done.includes(id),
@@ -358,7 +362,10 @@ function askPage(id) {
   const cfg = document.getElementById('cfg'); if (cfg) cfg.onclick = () => aiSettings(() => askPage(id));
   document.getElementById('set').onclick = () => aiSettings(() => askPage(id));
   $app.querySelectorAll('[data-del]').forEach((el) => el.onclick = () => {
-    if (confirm('删除这条问答？')) { items.splice(+el.dataset.del, 1); S.d.asks[l.id] = items; S.save(); askPage(id); }
+    if (confirm('删除这条问答？')) {
+      const [gone] = items.splice(+el.dataset.del, 1); S.d.asks[l.id] = items;
+      S.d.askDel.push(gone.id || String(gone.t)); S.save(); askPage(id);
+    }
   });
   const send = document.getElementById('send'), q = document.getElementById('q');
   const fill = (t) => { q.value = t; q.focus(); q.setSelectionRange(t.length, t.length); };
@@ -377,7 +384,7 @@ function askPage(id) {
     window.scrollTo(0, document.body.scrollHeight);
     try {
       const a = await askAI(l, question);
-      const item = { q: question, a, t: Date.now() };
+      const now = Date.now(), item = { id: `${now}-${Math.floor(Math.random() * 0xffff).toString(16)}`, q: question, a, t: now };
       if (pending) { item.quote = pending.quote; item.block = pending.block; }
       (S.d.asks[l.id] ||= []).push(item); S.save();
       askPage(id);
@@ -437,6 +444,133 @@ function askSummary(l) {
   return `<div class="card" style="cursor:pointer" onclick="go('ask/${l.id}')"><div class="row"><h2 class="grow">我的提问（${items.length}）</h2><span style="color:var(--accent);font-size:13px">${items.length ? '全部 ›' : '去提问 ›'}</span></div>
     ${items.length ? items.slice(-3).map((x) => `<div style="margin-top:10px;font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Q：${esc(x.q)}</div><div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.a.replace(/\n/g, ' '))}</div>`).join('')
       : '<div class="sub" style="margin-top:6px">学习中有疑惑，点右下角「提问」，AI 会结合本课内容回答，问答会留在这节课里。</div>'}</div>`;
+}
+
+// ------------------------------------------------------------------ 账号与同步（Supabase，规则见 docs/SYNC.md）
+
+const SUPA_URL = 'https://iovsvxbcoktihubvkffg.supabase.co';
+const SUPA_KEY = 'sb_publishable_T2d0JTqq-SGGOH3t8onh2w_gamQQULB';
+
+function mergeSync(a, b) {
+  const uni = (x, y) => [...new Set([...(x || []), ...(y || [])].map(String))].sort();
+  const maxMap = (x, y) => { const o = {}; for (const m of [x || {}, y || {}]) for (const k in m) if (!(k in o) || m[k] > o[k]) o[k] = m[k]; return o; };
+  const out = { v: 1, done: uni(a.done, b.done), checkins: uni(a.checkins, b.checkins), askDel: uni(a.askDel, b.askDel),
+    best: maxMap(a.best, b.best), seen: maxMap(a.seen, b.seen),
+    answered: Math.max(a.answered || 0, b.answered || 0), correct: Math.max(a.correct || 0, b.correct || 0), daily: {}, flags: {}, asks: {} };
+  for (const src of [a.daily || {}, b.daily || {}]) for (const day in src) {
+    const cur = (out.daily[day] ||= { lessons: 0, answers: 0, reviews: 0 });
+    for (const k of ['lessons', 'answers', 'reviews']) cur[k] = Math.max(cur[k], src[day][k] || 0);
+  }
+  for (const src of [a.flags || {}, b.flags || {}]) for (const k in src) {
+    if (!out.flags[k] || src[k][1] > out.flags[k][1]) out.flags[k] = src[k];
+  }
+  const del = new Set(out.askDel);
+  for (const src of [a.asks || {}, b.asks || {}]) for (const l in src) {
+    const m = (out.asks[l] ||= new Map());
+    for (const it of src[l] || []) { const id = it.id || String(it.t); if (!del.has(id) && !m.has(id)) m.set(id, it); }
+  }
+  for (const l in out.asks) { const list = [...out.asks[l].values()].sort((x, y) => x.t - y.t); if (list.length) out.asks[l] = list; else delete out.asks[l]; }
+  return out;
+}
+
+const Sync = (() => {
+  const KEY = 'd2up_account';
+  let s; try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { s = {}; }
+  const keep = () => localStorage.setItem(KEY, JSON.stringify(s));
+  let timer = null, running = false;
+  async function api(method, path, body, bearer) {
+    const headers = { apikey: SUPA_KEY, 'Content-Type': 'application/json' };
+    if (bearer) headers.Authorization = `Bearer ${bearer}`;
+    if (path.startsWith('/rest/') && method === 'POST') headers.Prefer = 'resolution=merge-duplicates,return=minimal';
+    const r = await fetch(SUPA_URL + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    const text = await r.text();
+    let data = {}; try { data = text ? JSON.parse(text) : {}; } catch (e) { data = {}; }
+    if (!r.ok) throw new Error(`${data.code || ''} ${data.msg || data.message || data.error_description || text}`.trim());
+    return data;
+  }
+  const friendly = (m) => /Invalid login credentials/.test(m) ? '邮箱或密码不对' : /Email not confirmed/.test(m) ? '邮箱还没确认，请先点邮件里的确认链接'
+    : /already registered/.test(m) ? '这个邮箱已注册，请直接登录' : /Password should be/.test(m) ? '密码至少 6 位'
+    : /PGRST205/.test(m) ? '服务器还没建表，请先运行 docs/supabase.sql' : m || '网络错误';
+  function session(r, email) {
+    Object.assign(s, { access: r.access_token, refresh: r.refresh_token, expires: Date.now() / 1000 + (r.expires_in || 3600) });
+    if (r.user) Object.assign(s, { uid: r.user.id, email: r.user.email || email });
+    keep();
+  }
+  async function token() {
+    if (Date.now() / 1000 > (s.expires || 0) - 60) session(await api('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }), s.email);
+    return s.access;
+  }
+  const exportLocal = () => { const d = S.d; return { v: 1, done: d.done, checkins: d.checkins, best: d.best, seen: d.seen, daily: d.daily,
+    answered: d.answered, correct: d.correct, asks: d.asks, askDel: d.askDel,
+    flags: Object.assign({}, ...d.wrong.map((r) => ({ ['w:' + r]: [1, 0] })), ...d.mastered.map((r) => ({ ['m:' + r]: [1, 0] })), d.flags) }; };
+  function importMerged(m) {
+    const d = S.d;
+    Object.assign(d, { done: m.done, checkins: m.checkins, best: m.best, seen: m.seen, daily: m.daily, answered: m.answered,
+      correct: m.correct, asks: m.asks, askDel: m.askDel, flags: m.flags });
+    d.wrong = Object.keys(m.flags).filter((k) => k.startsWith('w:') && m.flags[k][0] === 1).map((k) => k.slice(2));
+    d.mastered = Object.keys(m.flags).filter((k) => k.startsWith('m:') && m.flags[k][0] === 1).map((k) => k.slice(2));
+    localStorage.setItem('d2up_v1', JSON.stringify(d));
+  }
+  async function sync() {
+    if (!s.refresh || running) return null;
+    running = true;
+    try {
+      const access = await token();
+      const rows = await api('GET', `/rest/v1/user_data?select=data&user_id=eq.${s.uid}`, null, access);
+      const remote = (rows[0] && rows[0].data) || {};
+      const merged = mergeSync(exportLocal(), remote);
+      importMerged(merged);
+      if (JSON.stringify(merged) !== JSON.stringify(mergeSync(remote, {}))) {
+        await api('POST', '/rest/v1/user_data?on_conflict=user_id', { user_id: s.uid, data: merged, updated_at: new Date().toISOString() }, access);
+      }
+      s.synced = Date.now(); keep();
+      return null;
+    } catch (e) {
+      if (/refresh_token|Invalid Refresh Token/.test(e.message)) { s = {}; keep(); return '登录已过期，请重新登录'; }
+      return friendly(e.message);
+    } finally { running = false; }
+  }
+  return {
+    loggedIn: () => !!s.refresh, email: () => s.email || '', synced: () => s.synced || 0,
+    async signIn(email, password, signUp) {
+      try {
+        const r = await api('POST', signUp ? '/auth/v1/signup' : '/auth/v1/token?grant_type=password', { email, password });
+        if (!r.access_token) return signUp ? '注册成功，请到邮箱点确认链接，然后回来登录' : '登录失败';
+        session(r, email); return null;
+      } catch (e) { return friendly(e.message); }
+    },
+    logout() { s = {}; keep(); },
+    sync,
+    soon() { if (!s.refresh) return; clearTimeout(timer); timer = setTimeout(sync, 3000); },
+  };
+})();
+
+function accountDialog() {
+  if (Sync.loggedIn()) {
+    const t = Sync.synced();
+    const dlg = dialog('账号与同步', `<div style="font-weight:700;font-size:16px">${esc(Sync.email())}</div>
+      <div class="sub">${t ? '上次同步：' + new Date(t).toLocaleString() : '还没同步过'}</div>
+      <div class="hint" style="margin-top:8px">同步内容：学习进度、考试分数、错题、打卡、问答笔记。API Key 不上传。</div>
+      <button class="btn" id="a-sync">立即同步</button><button class="btn gray" id="a-out">退出登录</button>`);
+    dlg.querySelector('#a-sync').onclick = async () => { const e = await Sync.sync(); toast(e ? '同步失败：' + e : '同步完成'); dlg.close(); route(); };
+    dlg.querySelector('#a-out').onclick = () => { if (confirm('退出后本机数据保留，不再同步。确定退出？')) { Sync.logout(); dlg.close(); route(); } };
+    return;
+  }
+  const input = (id, type, ph) => `<input id="${id}" type="${type}" placeholder="${ph}" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;margin-top:10px">`;
+  const dlg = dialog('账号与同步', `<div class="sub">登录后，问答笔记、学习进度和打卡会保存到账号，换设备登录即可继续。本机已有的数据会自动合并上去。</div>
+    ${input('a-email', 'email', '邮箱')}${input('a-pass', 'password', '密码（至少 6 位）')}
+    <div style="display:flex;gap:10px"><button class="btn" id="a-in">登录</button><button class="btn soft" id="a-up">注册</button></div>`);
+  const go2 = async (signUp) => {
+    const email = dlg.querySelector('#a-email').value.trim(), pass = dlg.querySelector('#a-pass').value;
+    if (!email || pass.length < 6) return toast('请填写邮箱和至少 6 位密码');
+    toast(signUp ? '正在注册' : '正在登录');
+    const e = await Sync.signIn(email, pass, signUp);
+    if (e) return toast(e);
+    const se = await Sync.sync();
+    toast(se ? '已登录，同步失败：' + se : '登录成功，已同步'); dlg.close(); route();
+  };
+  dlg.querySelector('#a-in').onclick = () => go2(false);
+  dlg.querySelector('#a-up').onclick = () => go2(true);
 }
 
 // ------------------------------------------------------------------ 路由
@@ -559,9 +693,11 @@ function home(tab, track) {
     `<div class="sub">${esc(track.intro)}</div>${track.jd.map((j) => `<h2 style="color:var(--accent);margin-top:16px">${esc(j.role)}</h2>${j.points.map((p) => `<div style="margin-top:4px">• ${esc(p)}</div>`).join('')}`).join('')}`);
   document.getElementById('settings').onclick = () => {
     const dlg = dialog('设置', `<div class="action" id="s-apk"><div class="grow"><div class="t">下载安卓 App</div><div class="hint">离线可用，App 内可检查更新</div></div></div>
+      <div class="action" id="s-acc"><div class="grow"><div class="t">账号与同步</div><div class="hint">${Sync.loggedIn() ? esc(Sync.email()) + ' · 多设备同步已开启' : '未登录，登录后笔记和进度可在多设备共享'}</div></div></div>
       <div class="action" id="s-ai"><div class="grow"><div class="t">AI 问答设置</div><div class="hint">${S.d.ai.key ? '已配置 · ' + esc(S.d.ai.model) : '未配置，学习时提问需要 API Key'}</div></div></div>
       <div class="action" id="s-track"><div class="grow"><div class="t">重新选择主攻方向</div><div class="hint">当前：${esc(track.title)}</div></div></div>
       <div class="hint" style="margin-top:12px">网页版进度保存在本浏览器，和 App 不互通。</div>`);
+    dlg.querySelector('#s-acc').onclick = () => { dlg.close(); accountDialog(); };
     dlg.querySelector('#s-ai').onclick = () => { dlg.close(); aiSettings(); };
     dlg.querySelector('#s-apk').onclick = () => { location.href = APK_URL; };
     dlg.querySelector('#s-track').onclick = () => { dlg.close(); S.d.onboarded = false; S.save(); route(); };
@@ -803,6 +939,6 @@ async function load() {
   }
 }
 window.addEventListener('hashchange', route);
-load().then(route).catch((e) => {
+load().then(() => { route(); Sync.sync().then((e) => { if (!e && Sync.loggedIn()) route(); }); }).catch((e) => {
   $app.innerHTML = `<div class="empty"><h2>内容加载失败</h2><div class="sub" style="margin-top:8px">${esc(e.message)}</div><div class="hint">请通过 http 访问（不能直接双击打开文件）</div></div>`;
 });

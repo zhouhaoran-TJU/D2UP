@@ -224,8 +224,10 @@ public final class QuizActivity extends BaseActivity {
             firstFinish = !store.isDone(examLesson.id);
             store.recordQuizScore(examLesson.id, percent);
             store.markDone(examLesson.id);
+            new Account(this).syncAsync(true, null);
         } else if ("review".equals(mode)) {
             store.recordReview();
+            new Account(this).syncAsync(true, null);
         }
         int color = percent >= 80 ? Ui.GREEN : percent >= 60 ? 0xFFF59E0B : Ui.RED;
         LinearLayout card = Ui.card(this);

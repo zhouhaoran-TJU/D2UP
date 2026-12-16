@@ -1,8 +1,8 @@
 {
-  "versionCode": 6,
-  "versionName": "1.5-beta",
+  "versionCode": 7,
+  "versionName": "1.6-beta",
   "apkUrl": "https://github.com/zhouhaoran-TJU/D2UP/raw/main/dist/D2UP-beta.apk",
-  "apkSize": 459341,
-  "sha256": "582bdb4aa926aafc7205f6ad53abb1525c3622dc8eb35e9d8894e9f04b8e5adc",
-  "notes": "问答变笔记：引用原文提问后，课程里的这段原文会加下划线，点开即可查看关联问答并继续追问；长按段落可选取其中一部分引用。"
+  "apkSize": 467685,
+  "sha256": "6a4cf5dbd8b41b8091a861ddfe9d78fcfc4ca6ce5a607a1e13aee55705dc0bc5",
+  "notes": "新增账号系统：邮箱注册登录后，学习进度、考试分数、错题、打卡和问答笔记保存到账号，App 与网页版多设备共享，自动合并。入口：首页 ⚙ → 账号与同步。"
 }

@@ -65,6 +65,13 @@ public final class MainActivity extends BaseActivity {
         if (!content.tracks.isEmpty()) {
             render(true);
         }
+        new Account(this).syncAsync(false, error -> runOnUiThread(() -> {
+            if (error == null && !isFinishing() && !content.tracks.isEmpty()) {
+                render(true);
+            } else if (error != null) {
+                Toast.makeText(this, "同步失败：" + error, Toast.LENGTH_SHORT).show();
+            }
+        }));
     }
 
     @Override
@@ -350,6 +357,12 @@ public final class MainActivity extends BaseActivity {
         box.setPadding(dp(8), dp(4), dp(8), dp(4));
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("设置").setView(box)
                 .setNegativeButton("关闭", null).create();
+        Account account = new Account(this);
+        box.addView(settingRow("账号与同步", account.loggedIn() ? account.email() + " · 多设备同步已开启"
+                : "未登录，登录后笔记和进度可在多设备共享", () -> {
+            dialog.dismiss();
+            showAccount();
+        }));
         box.addView(settingRow("检查更新", "当前 v" + Updater.versionName(this), () -> {
             dialog.dismiss();
             Updater.check(this, true);
@@ -368,6 +381,85 @@ public final class MainActivity extends BaseActivity {
             store.resetOnboarding();
             render(false);
         }));
+        dialog.show();
+    }
+
+    private void showAccount() {
+        Account account = new Account(this);
+        LinearLayout box = Ui.vertical(this);
+        int pad = dp(22);
+        box.setPadding(pad, dp(4), pad, 0);
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle("账号与同步").setView(box);
+        if (account.loggedIn()) {
+            box.addView(Ui.text(this, account.email(), 16, Ui.TEXT, true));
+            long t = account.lastSyncTime();
+            box.addView(Ui.text(this, t == 0 ? "还没同步过" : "上次同步：" + android.text.format.DateFormat.format(
+                    "M月d日 HH:mm", t), 12.5f, Ui.SUB, false), Ui.matchWrap(this, 4));
+            box.addView(Ui.text(this, "同步内容：学习进度、考试分数、错题、打卡、问答笔记。API Key 不上传。", 12,
+                    Ui.HINT, false), Ui.matchWrap(this, 8));
+            builder.setNegativeButton("退出登录", (d, w) -> new AlertDialog.Builder(this)
+                    .setMessage("退出后本机数据保留，不再同步。确定退出？")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("退出", (d2, w2) -> {
+                        account.logout();
+                        render(true);
+                    }).show());
+            builder.setPositiveButton("立即同步", (d, w) -> {
+                Toast.makeText(this, "正在同步", Toast.LENGTH_SHORT).show();
+                account.syncAsync(true, error -> runOnUiThread(() -> {
+                    Toast.makeText(this, error == null ? "同步完成" : "同步失败：" + error, Toast.LENGTH_LONG).show();
+                    render(true);
+                }));
+            });
+            builder.show();
+            return;
+        }
+        box.addView(Ui.text(this, "登录后，问答笔记、学习进度和打卡会保存到账号，换设备登录即可继续。本机已有的数据会自动合并上去。",
+                12.5f, Ui.SUB, false));
+        android.widget.EditText email = new android.widget.EditText(this);
+        email.setHint("邮箱");
+        email.setSingleLine(true);
+        email.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        box.addView(email, Ui.matchWrap(this, 10));
+        android.widget.EditText password = new android.widget.EditText(this);
+        password.setHint("密码（至少 6 位）");
+        password.setSingleLine(true);
+        password.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        box.addView(password, Ui.matchWrap(this, 4));
+        AlertDialog dialog = builder.setNeutralButton("取消", null)
+                .setNegativeButton("注册", null)
+                .setPositiveButton("登录", null)
+                .create();
+        dialog.setOnShowListener(d -> {
+            View.OnClickListener submit = v -> {
+                boolean signUp = v == dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+                String e = email.getText().toString().trim();
+                String p = password.getText().toString();
+                if (e.isEmpty() || p.length() < 6) {
+                    Toast.makeText(this, "请填写邮箱和至少 6 位密码", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                Toast.makeText(this, signUp ? "正在注册" : "正在登录", Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    String error = account.signIn(e, p, signUp);
+                    String syncError = error == null ? account.sync() : null;
+                    runOnUiThread(() -> {
+                        if (error == null) {
+                            dialog.dismiss();
+                            Toast.makeText(this, syncError == null ? "登录成功，已同步" : "已登录，同步失败：" + syncError,
+                                    Toast.LENGTH_LONG).show();
+                            render(true);
+                        } else {
+                            Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }).start();
+            };
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(submit);
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(submit);
+        });
         dialog.show();
     }
 

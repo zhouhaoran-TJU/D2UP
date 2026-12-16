@@ -233,6 +233,7 @@ public final class AskActivity extends BaseActivity {
                     ask.add(lesson.id, question, a, quote, quoteBlock);
                     quote = "";
                     quoteBlock = -1;
+                    new Account(this).syncAsync(true, null);
                     input.setText("");
                     render();
                 } else {

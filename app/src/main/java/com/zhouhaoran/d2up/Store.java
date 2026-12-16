@@ -30,8 +30,120 @@ final class Store {
         Set<String> values = set(key);
         boolean changed = on ? values.add(value) : values.remove(value);
         if (changed) {
-            prefs.edit().putStringSet(key, values).apply();
+            SharedPreferences.Editor e = prefs.edit().putStringSet(key, values);
+            if (WRONG.equals(key) || MASTERED.equals(key)) {
+                // 记录改动时间，多设备同步时新的赢
+                e.putLong("flagts_" + (WRONG.equals(key) ? "w:" : "m:") + value, System.currentTimeMillis());
+            }
+            e.apply();
         }
+    }
+
+    // ---- 同步 ----
+    /** 导出同步文档里由 Store 负责的部分。 */
+    org.json.JSONObject exportSync() throws org.json.JSONException {
+        org.json.JSONObject o = new org.json.JSONObject();
+        o.put("done", new org.json.JSONArray(set(DONE)));
+        o.put("checkins", new org.json.JSONArray(set(CHECKINS)));
+        o.put("answered", answered());
+        o.put("correct", correct());
+        org.json.JSONObject best = new org.json.JSONObject();
+        org.json.JSONObject seen = new org.json.JSONObject();
+        org.json.JSONObject daily = new org.json.JSONObject();
+        org.json.JSONObject flags = new org.json.JSONObject();
+        for (java.util.Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
+            String k = e.getKey();
+            Object v = e.getValue();
+            if (k.startsWith("best_") && v instanceof Integer) {
+                best.put(k.substring(5), v);
+            } else if (k.startsWith("seen_") && v instanceof Long) {
+                seen.put(k.substring(5), v);
+            } else if (v instanceof Integer && (k.startsWith("lessons_") || k.startsWith("answers_")
+                    || k.startsWith("reviews_"))) {
+                int cut = k.indexOf('_');
+                String day = k.substring(cut + 1);
+                org.json.JSONObject d = daily.optJSONObject(day);
+                if (d == null) {
+                    d = new org.json.JSONObject();
+                    daily.put(day, d);
+                }
+                d.put(k.substring(0, cut), v);
+            } else if (k.startsWith("flagts_") && v instanceof Long) {
+                String fk = k.substring(7);
+                String ref = fk.substring(2);
+                boolean on = set(fk.startsWith("w:") ? WRONG : MASTERED).contains(ref);
+                flags.put(fk, new org.json.JSONArray().put(on ? 1 : 0).put(v));
+            }
+        }
+        // 老数据没有时间戳，按 0 处理
+        for (String ref : set(WRONG)) {
+            if (!flags.has("w:" + ref)) {
+                flags.put("w:" + ref, new org.json.JSONArray().put(1).put(0));
+            }
+        }
+        for (String ref : set(MASTERED)) {
+            if (!flags.has("m:" + ref)) {
+                flags.put("m:" + ref, new org.json.JSONArray().put(1).put(0));
+            }
+        }
+        o.put("best", best).put("seen", seen).put("daily", daily).put("flags", flags);
+        return o;
+    }
+
+    /** 用合并后的同步文档覆盖本地进度。 */
+    void importSync(org.json.JSONObject o) {
+        SharedPreferences.Editor e = prefs.edit();
+        e.putStringSet(DONE, strings(o.optJSONArray("done")));
+        e.putStringSet(CHECKINS, strings(o.optJSONArray("checkins")));
+        e.putInt("answered", (int) o.optLong("answered"));
+        e.putInt("correct", (int) o.optLong("correct"));
+        org.json.JSONObject best = o.optJSONObject("best");
+        for (java.util.Iterator<String> it = best == null ? null : best.keys(); it != null && it.hasNext(); ) {
+            String k = it.next();
+            e.putInt("best_" + k, (int) best.optLong(k));
+        }
+        org.json.JSONObject seen = o.optJSONObject("seen");
+        for (java.util.Iterator<String> it = seen == null ? null : seen.keys(); it != null && it.hasNext(); ) {
+            String k = it.next();
+            e.putLong("seen_" + k, seen.optLong(k));
+        }
+        org.json.JSONObject daily = o.optJSONObject("daily");
+        for (java.util.Iterator<String> it = daily == null ? null : daily.keys(); it != null && it.hasNext(); ) {
+            String day = it.next();
+            org.json.JSONObject d = daily.optJSONObject(day);
+            for (String k : new String[]{"lessons", "answers", "reviews"}) {
+                if (d != null && d.optLong(k) > 0) {
+                    e.putInt(k + "_" + day, (int) d.optLong(k));
+                }
+            }
+        }
+        Set<String> wrong = new HashSet<>();
+        Set<String> mastered = new HashSet<>();
+        org.json.JSONObject flags = o.optJSONObject("flags");
+        for (java.util.Iterator<String> it = flags == null ? null : flags.keys(); it != null && it.hasNext(); ) {
+            String k = it.next();
+            org.json.JSONArray v = flags.optJSONArray(k);
+            if (v == null) {
+                continue;
+            }
+            if (v.optInt(0) == 1) {
+                (k.startsWith("w:") ? wrong : mastered).add(k.substring(2));
+            }
+            if (v.optLong(1) > 0) {
+                e.putLong("flagts_" + k, v.optLong(1));
+            }
+        }
+        e.putStringSet(WRONG, wrong);
+        e.putStringSet(MASTERED, mastered);
+        e.apply();
+    }
+
+    private static Set<String> strings(org.json.JSONArray a) {
+        Set<String> out = new HashSet<>();
+        for (int i = 0; a != null && i < a.length(); i++) {
+            out.add(a.optString(i));
+        }
+        return out;
     }
 
     // ---- 方向与最近学习 ----

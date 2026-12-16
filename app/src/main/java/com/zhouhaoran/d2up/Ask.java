@@ -20,6 +20,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /** 课程内 AI 问答：OpenAI 兼容接口配置、按课程保存的问答记录、请求。 */
 final class Ask {
@@ -30,6 +31,7 @@ final class Ask {
 
     static final class Item {
         String q;
+        String id = "";
         String a;
         long time;
         /** 提问时引用的课程原文，没有引用为空。 */
@@ -78,6 +80,7 @@ final class Ask {
                 item.q = o.optString("q");
                 item.a = o.optString("a");
                 item.time = o.optLong("t");
+                item.id = SyncMerge.itemId(o);
                 item.quote = o.optString("quote", "");
                 item.block = o.optInt("block", -1);
                 out.add(item);
@@ -90,7 +93,9 @@ final class Ask {
     void add(String lessonId, String q, String a, String quote, int block) {
         try {
             JSONArray array = new JSONArray(prefs.getString("h_" + lessonId, "[]"));
-            JSONObject o = new JSONObject().put("q", q).put("a", a).put("t", System.currentTimeMillis());
+            long now = System.currentTimeMillis();
+            JSONObject o = new JSONObject().put("id", now + "-" + Integer.toHexString((int) (Math.random() * 0xFFFF)))
+                    .put("q", q).put("a", a).put("t", now);
             if (quote != null && !quote.isEmpty() && block >= 0) {
                 o.put("quote", quote).put("block", block);
             }
@@ -104,14 +109,46 @@ final class Ask {
         try {
             JSONArray array = new JSONArray(prefs.getString("h_" + lessonId, "[]"));
             JSONArray kept = new JSONArray();
+            JSONArray deleted = new JSONArray(prefs.getString("deleted", "[]"));
             for (int i = 0; i < array.length(); i++) {
                 if (i != index) {
                     kept.put(array.get(i));
+                } else {
+                    deleted.put(SyncMerge.itemId(array.getJSONObject(i)));
                 }
             }
-            prefs.edit().putString("h_" + lessonId, kept.toString()).apply();
+            prefs.edit().putString("h_" + lessonId, kept.toString()).putString("deleted", deleted.toString()).apply();
         } catch (JSONException ignored) {
         }
+    }
+
+    // ---- 同步 ----
+    void exportSync(JSONObject out) throws JSONException {
+        JSONObject asks = new JSONObject();
+        for (Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
+            if (e.getKey().startsWith("h_") && e.getValue() instanceof String) {
+                asks.put(e.getKey().substring(2), new JSONArray((String) e.getValue()));
+            }
+        }
+        out.put("asks", asks);
+        out.put("askDel", new JSONArray(prefs.getString("deleted", "[]")));
+    }
+
+    void importSync(JSONObject in) throws JSONException {
+        SharedPreferences.Editor e = prefs.edit();
+        for (String k : prefs.getAll().keySet()) {
+            if (k.startsWith("h_")) {
+                e.remove(k);
+            }
+        }
+        JSONObject asks = in.optJSONObject("asks");
+        for (java.util.Iterator<String> it = asks == null ? null : asks.keys(); it != null && it.hasNext(); ) {
+            String lesson = it.next();
+            e.putString("h_" + lesson, asks.getJSONArray(lesson).toString());
+        }
+        JSONArray del = in.optJSONArray("askDel");
+        e.putString("deleted", del == null ? "[]" : del.toString());
+        e.apply();
     }
 
     // ---- 请求 ----
