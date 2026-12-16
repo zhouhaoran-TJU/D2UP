@@ -17,7 +17,7 @@
       let v = String(Date.now());
       try {
         const r = await fetch('../dist/version.json', { cache: 'no-store' });
-        if (r.ok) v = String((await r.json()).versionCode);
+        if (r.ok) { const j = await r.json(); v = `${j.versionCode}.${j.webRev || 0}`; } // 只改网页时把 webRev 加 1
       } catch (e) { /* 离线时每次都重新加载 */ }
       window.D2UP_VERSION = v;
       const css = document.createElement('link');

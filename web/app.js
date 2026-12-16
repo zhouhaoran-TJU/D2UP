@@ -444,7 +444,7 @@ function askSummary(l) {
   const items = S.d.asks[l.id] || [];
   return `<div class="card" style="cursor:pointer" onclick="go('ask/${l.id}')"><div class="row"><h2 class="grow">我的提问（${items.length}）</h2><span style="color:var(--accent);font-size:13px">${items.length ? '全部 ›' : '去提问 ›'}</span></div>
     ${items.length ? items.slice(-3).map((x) => `<div style="margin-top:10px;font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Q：${esc(x.q)}</div><div class="sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.a.replace(/\n/g, ' '))}</div>`).join('')
-      : '<div class="sub" style="margin-top:6px">学习中有疑惑，点右下角「提问」，AI 会结合本课内容回答，问答会留在这节课里。</div>'}</div>`;
+      : '<div class="sub" style="margin-top:6px">学习中有疑惑，点「提问」，AI 会结合本课内容回答，问答会留在这节课里。</div>'}</div>`;
 }
 
 // ------------------------------------------------------------------ 账号与同步（Supabase，规则见 docs/SYNC.md）
@@ -605,10 +605,12 @@ function topbar(title, sub) {
 }
 function showNav(tab) {
   $nav.hidden = false;
-  $nav.innerHTML = [['learn', '学习'], ['exam', '考试'], ['checkin', '我的']]
-    .map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" onclick="go('${k}')">${n}</button>`).join('');
+  document.body.classList.remove('nonav');
+  $nav.innerHTML = '<div class="brand">D2UP<small>每天进步一点点</small></div>' + [['learn', '📖', '学习'], ['exam', '📝', '考试'], ['checkin', '👤', '我的']]
+    .map(([k, ic, n]) => `<button class="${k === tab ? 'on' : ''}" onclick="go('${k}')"><span class="ic">${ic}</span>${n}</button>`).join('');
 }
-const hideNav = () => { $nav.hidden = true; };
+/** 子页面：手机上隐藏底栏；宽屏保留侧边栏但不高亮。 */
+const hideNav = () => { showNav(''); document.body.classList.add('nonav'); };
 
 // ------------------------------------------------------------------ 首次选方向
 
@@ -676,12 +678,12 @@ function home(tab, track) {
   $app.innerHTML = `<div class="row"><div class="grow"><h1 style="color:var(--accent)">D2UP</h1><div class="sub">${greet}，今天也来进步一点</div></div>
       <button class="streak" onclick="go('checkin')">🔥 ${streakCurrent(S.d.checkins)} 天</button>
 </div>
-    <div class="card"><div class="row"><div class="grow" style="color:var(--accent);font-size:12px;font-weight:700">今日推荐 · ${esc(track.title)}</div><span class="hint">约 ${rec.minutes} 分钟</span></div>
+    <div class="g2"><div class="card"><div class="row"><div class="grow" style="color:var(--accent);font-size:12px;font-weight:700">今日推荐 · ${esc(track.title)}</div><span class="hint">约 ${rec.minutes} 分钟</span></div>
       <div style="font-size:20px;font-weight:700;margin-top:6px">${esc(rec.title)}</div><div class="sub">${esc(rec.summary)}</div>
       ${rec.keypoints.slice(0, 3).map((k) => `<div style="font-size:12.5px;color:#454B59;margin-top:2px">· ${rich(k)}</div>`).join('')}
       <div class="steps3"><span class="${studied ? 'done' : ''}"><b>${studied ? '✓' : 1}</b>学习+考试</span><span class="${reviewed ? 'done' : ''}"><b>${reviewed ? '✓' : 2}</b>复习考试</span><span class="${checked ? 'done' : ''}"><b>${checked ? '✓' : 3}</b>打卡</span></div>
       <button class="btn ${goSoft ? 'soft' : ''}" onclick="${goAction}">${goLabel}</button></div>
-    ${checkinCard(true)}
+    ${checkinCard(true)}</div>
     <div class="section">选择方向</div>${trackChips(track)}
     <div class="hero" style="background:linear-gradient(135deg, ${track.color}, ${dark(track.color, 0.3)})">
       <div style="font-size:22px;font-weight:700">${esc(track.title)}</div><div style="opacity:.85;font-size:13px">${esc(track.subtitle)}</div>
@@ -689,14 +691,14 @@ function home(tab, track) {
       <div style="font-size:12px;opacity:.9;margin-top:8px">已学 ${finished}/${track.lessons.length} 课 · ${countQuiz(track)} 道练习 · ${countIv(track)} 道面试题</div>
       <div class="actions"><button style="background:rgba(255,255,255,.2);color:#fff" id="jd">岗位要求</button>
       <button style="background:#fff;color:${dark(track.color, 0.1)}" onclick="${next ? `go('lesson/${next.id}')` : "go('exam')"}">${next ? (finished ? '继续学习' : '开始学习') : '全部学完 · 去考试'}</button></div></div>
-    ${track.chapters.map((ch) => `<div class="row" style="margin:22px 0 8px"><h2 class="grow">${esc(ch.title)}</h2><span class="hint">${ch.lessons.filter((l) => done.has(l.id)).length}/${ch.lessons.length}</span></div>
+    <div class="chapters">${track.chapters.map((ch) => `<div class="chap"><div class="row" style="margin:22px 0 8px"><h2 class="grow">${esc(ch.title)}</h2><span class="hint">${ch.lessons.filter((l) => done.has(l.id)).length}/${ch.lessons.length}</span></div>
       <div class="list">${ch.lessons.map((l) => {
         const isDone = done.has(l.id), best = S.best(l.id);
         return `<div class="item" onclick="go('lesson/${l.id}')"><div class="mark" style="background:${isDone ? 'var(--accent)' : 'var(--accent-l)'};color:${isDone ? '#fff' : 'var(--accent)'}">${isDone ? '✓' : l.index + 1}</div>
           <div class="grow"><div class="t">${esc(l.title)}</div><div class="s">${esc(l.summary)}</div>
           <div class="hint" style="margin-top:4px">${esc(l.level)} · ${l.minutes} 分钟 ${l.tags.slice(0, 2).map((t) => `<span class="chip" style="margin-left:6px">${esc(t)}</span>`).join('')}${best >= 0 ? `<span style="color:${best >= 80 ? 'var(--green)' : '#EA580C'}">考试 ${best}%</span>` : ''}</div></div>
           ${l === next ? '<span class="chip" style="background:var(--accent);color:#fff">下一课</span>' : ''}</div>`;
-      }).join('')}</div>`).join('')}`;
+      }).join('')}</div></div>`).join('')}</div>`;
   bindChips(); bindCheckin();
   document.getElementById('jd').onclick = () => dialog(`${track.title} · 岗位要求`,
     `<div class="sub">${esc(track.intro)}</div>${track.jd.map((j) => `<h2 style="color:var(--accent);margin-top:16px">${esc(j.role)}</h2>${j.points.map((p) => `<div style="margin-top:4px">• ${esc(p)}</div>`).join('')}`).join('')}`);
@@ -721,16 +723,16 @@ function examTab(track) {
   $app.innerHTML = `<h1>考试</h1><div class="sub">学完就考，定期复习，把知识记牢</div><div style="margin-top:14px">${trackChips(track)}</div>
     <div class="card stats"><div><b style="color:var(--accent)">${answered}</b><small>累计答题</small></div><div><b style="color:var(--accent)">${rate}%</b><small>正确率</small></div>
       <div><b style="color:#E5484D">${S.d.wrong.length}</b><small>错题</small></div><div><b style="color:var(--green)">${S.d.mastered.length}</b><small>已掌握面试题</small></div></div>
-    <div class="section">复习考试</div>
+    <div class="exam-grid"><div><div class="section">复习考试</div>
     ${actionCard('复习考试 · 10 题', learned ? `从已学的 ${learned} 课里抽题，错题和久未复习的优先` : '学完第一课后开放', '#16A34A', 'quiz?mode=review&count=10')}
     ${learned >= 3 ? actionCard('综合复习 · 20 题', '覆盖更多已学内容，适合周末回顾', '#0D9488', 'quiz?mode=review&count=20') : ''}
-    <div class="section">自由练习 · ${esc(track.title)}</div>
-    ${actionCard('随机 10 题', `从「${track.title}」全部 ${countQuiz(track)} 道题中抽取`, 'var(--accent)', `quiz?mode=random&track=${track.id}&count=10`)}
-    ${actionCard('全方向混合 20 题', '五个方向一起练，模拟综合笔试', '#0EA5E9', 'quiz?mode=random&count=20')}
-    ${actionCard(`错题本 (${S.d.wrong.length})`, '答错的题自动收录，答对后移出', '#E5484D', 'quiz?mode=wrong')}
     <div class="section">面试问答</div>
     ${actionCard(`面试卡 · ${track.title}`, `${countIv(track)} 道题，先自己说，再看参考答案`, '#7C5CFF', `interview?mode=track&key=${track.id}`)}
-    ${actionCard('高频面试题 · 全方向', '汇总所有标记为「高频」的问题', '#F59E0B', 'interview?mode=hot')}
+    ${actionCard('高频面试题 · 全方向', '汇总所有标记为「高频」的问题', '#F59E0B', 'interview?mode=hot')}</div>
+    <div><div class="section">自由练习 · ${esc(track.title)}</div>
+    ${actionCard('随机 10 题', `从「${track.title}」全部 ${countQuiz(track)} 道题中抽取`, 'var(--accent)', `quiz?mode=random&track=${track.id}&count=10`)}
+    ${actionCard('全方向混合 20 题', '五个方向一起练，模拟综合笔试', '#0EA5E9', 'quiz?mode=random&count=20')}
+    ${actionCard(`错题本 (${S.d.wrong.length})`, '答错的题自动收录，答对后移出', '#E5484D', 'quiz?mode=wrong')}</div></div>
     <div class="section">课后考试 · 按课程</div>
     <div class="list">${track.lessons.map((l) => {
       const best = S.best(l.id), isDone = S.isDone(l.id);
@@ -764,17 +766,18 @@ function checkinTab(track) {
     <div class="action" id="acc" style="padding:16px;margin-top:14px"><div class="mark" style="width:52px;height:52px;border-radius:26px;font-size:22px;background:${Sync.loggedIn() ? 'var(--accent)' : '#C5CAD4'};color:#fff">${Sync.loggedIn() ? esc(name[0].toUpperCase()) : '?'}</div>
       <div class="grow"><div class="t" style="font-size:18px">${esc(name)}</div><div class="sub">${!Sync.loggedIn() ? '登录后，笔记和进度可在多设备共享' : t ? '已同步 · ' + new Date(t).toLocaleString() : '还没同步过'}</div></div>
       <span class="chip" style="background:var(--accent);color:#fff;font-size:13px;padding:4px 12px">${Sync.loggedIn() ? '管理' : '登录 / 注册'}</span></div>
+    <div class="g2"><div>
     <div class="hero" style="background:linear-gradient(135deg,#FF8A3D,#EF4444)"><div style="font-size:13px;opacity:.85">当前连续</div>
       <div style="font-size:36px;font-weight:700">${streakCurrent(ck)} 天</div><div style="font-size:13px;opacity:.9">最长连续 ${streakLongest(ck)} 天 · 累计打卡 ${ck.length} 天</div></div>
     ${checkinCard(false)}
     <div class="card"><div class="row"><button class="icon-btn" style="background:none" id="prev">‹</button><h2 class="grow" style="text-align:center">${m.getFullYear()} 年 ${m.getMonth() + 1} 月</h2>
       <button class="icon-btn" style="background:none" id="next" ${calOffset < 0 ? '' : 'disabled'}>›</button></div>
-      <div class="cal">${cells}</div><div class="hint" style="text-align:center;margin-top:10px">深色：已打卡 · 浅色：有学习未打卡</div></div>
+      <div class="cal">${cells}</div><div class="hint" style="text-align:center;margin-top:10px">深色：已打卡 · 浅色：有学习未打卡</div></div></div><div>
     <div class="card"><h2>学习统计</h2><div class="stats" style="margin-top:12px"><div><b style="color:var(--accent)">${S.d.done.length}/${total}</b><small>已学课程</small></div>
       <div><b style="color:var(--accent)">${answered}</b><small>答题</small></div><div><b style="color:var(--accent)">${answered ? Math.round(S.d.correct * 100 / answered) : 0}%</b><small>正确率</small></div></div>
       ${C.tracks.map((t) => { const n = t.lessons.filter((l) => S.isDone(l.id)).length; return `<div class="row" style="margin-top:10px;font-size:13px"><span style="width:96px">${esc(t.title)}</span><div class="progress grow"><i style="width:${n * 100 / t.lessons.length}%;background:${t.color}"></i></div><span class="sub" style="width:44px;text-align:right">${n}/${t.lessons.length}</span></div>`; }).join('')}</div>
     <div class="section">设置</div>
-    <div class="list">${rows.map(([id, title, sub]) => `<div class="item" id="${id}"><div class="grow"><div style="font-size:15px">${title}</div><div class="hint">${sub}</div></div><span class="hint" style="font-size:20px">›</span></div>`).join('')}</div>`;
+    <div class="list">${rows.map(([id, title, sub]) => `<div class="item" id="${id}"><div class="grow"><div style="font-size:15px">${title}</div><div class="hint">${sub}</div></div><span class="hint" style="font-size:20px">›</span></div>`).join('')}</div></div></div>`;
   bindCheckin();
   document.getElementById('acc').onclick = accountDialog;
   document.getElementById('s-acc').onclick = accountDialog;
@@ -799,7 +802,16 @@ function lessonPage(id) {
   S.d.last[l.track.id] = l.id; S.save();
   const accent = l.track.color, done = S.isDone(l.id), best = S.best(l.id);
   const prev = l.track.lessons[l.index - 1], next = l.track.lessons[l.index + 1];
-  $app.innerHTML = `${topbar(l.track.title, l.chapter.title)}<div class="lesson">
+  const heads = l.blocks.map((b, i) => [b, i]).filter(([b]) => b.type === 'heading');
+  const side = `<aside class="side"><button class="btn" id="fab2" style="margin-top:12px">💬 提问</button>
+    <div class="hint" style="margin-top:6px;text-align:center">选中正文里的文字，可引用它提问</div>
+    <div class="card"><div class="sub" style="font-weight:700">目录</div>
+      ${heads.map(([b, i]) => `<a class="toc" data-go="${i}">${esc(b.text)}</a>`).join('')}</div>
+    ${keypointsHtml(l.keypoints).replace('class="keypoints"', 'class="keypoints" style="margin-top:12px"')}
+    ${askSummary(l)}
+    <button class="btn ${done ? 'soft' : ''}" onclick="go('quiz?mode=lesson&lesson=${l.id}')">${done ? `重新考试（${l.quiz.length} 题）` : '学完了，开始课后考试'}</button>
+    <button class="btn gray" style="margin-top:8px" onclick="go('interview?mode=lesson&key=${l.id}')">面试问答练习（${l.interview.length}）</button></aside>`;
+  $app.innerHTML = `${topbar(l.track.title, l.chapter.title)}<div class="lesson-wrap"><div class="lesson">
     <div><span class="chip" style="background:var(--accent);color:#fff">第 ${l.index + 1} 课</span>${l.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>
     <h1>${esc(l.title)}</h1><div class="hint">${esc(l.level)} · 约 ${l.minutes} 分钟 · ${l.quiz.length} 道练习 · ${l.interview.length} 道面试题</div>
     <div class="summary">${esc(l.summary)}</div>
@@ -810,10 +822,11 @@ function lessonPage(id) {
     <div style="text-align:center;margin-top:20px;font-size:12.5px;color:${done ? 'var(--green)' : 'var(--sub)'}">${done ? `✓ 已完成本课 · 考试最佳 ${Math.max(best, 0)}%` : `考完 ${l.quiz.length} 道题即完成本课，题目都来自上面的内容`}</div>
     <button class="btn ${done ? 'soft' : ''}" style="margin-top:8px" onclick="go('quiz?mode=lesson&lesson=${l.id}')">${done ? `重新考试（${l.quiz.length} 题）` : '学完了，开始课后考试'}</button>
     <div class="action" onclick="go('interview?mode=lesson&key=${l.id}')" style="justify-content:center;text-align:center;margin-top:10px"><div><div class="t" style="color:#7C5CFF">面试问答练习</div><div class="sub">${l.interview.length} 道开放题，练习口述表达</div></div></div>
-    ${askSummary(l)}
+    <div class="narrow-only">${askSummary(l)}</div>
     <div class="lnav"><button ${prev ? `onclick="go('lesson/${prev.id}')"` : 'disabled'}>‹ 上一课${prev ? `<br>${esc(prev.title)}` : ''}</button>
-      <button ${next ? `onclick="go('lesson/${next.id}')"` : 'disabled'}>下一课 ›${next ? `<br>${esc(next.title)}` : ''}</button></div><div style="height:70px"></div></div>
+      <button ${next ? `onclick="go('lesson/${next.id}')"` : 'disabled'}>下一课 ›${next ? `<br>${esc(next.title)}` : ''}</button></div><div style="height:70px"></div></div>${side}</div>
     <button class="fab" id="fab">💬 提问</button>`;
+  $app.querySelectorAll('[data-go]').forEach((a) => a.onclick = () => $app.querySelector(`[data-bi="${a.dataset.go}"]`).scrollIntoView({ behavior: 'smooth', block: 'start' }));
   const fab = document.getElementById('fab');
   const selected = () => {
     const sel = window.getSelection(), t = sel ? sel.toString().trim() : '';
@@ -821,14 +834,15 @@ function lessonPage(id) {
   };
   const blockOf = (node) => { const el = node && (node.nodeType === 1 ? node : node.parentElement); const b = el && el.closest('[data-bi]'); return b ? +b.dataset.bi : -1; };
   decorateNotes(l);
-  document.onselectionchange = () => { if (fab.isConnected) fab.textContent = selected() ? '💬 问选中的内容' : '💬 提问'; };
+  const fab2 = document.getElementById('fab2');
+  document.onselectionchange = () => { if (fab.isConnected) fab.textContent = fab2.textContent = selected() ? '💬 问选中的内容' : '💬 提问'; };
   const ask = () => {
     const t = selected();
     if (t) sessionStorage.setItem('d2up_quote', JSON.stringify({ lesson: l.id, quote: t.slice(0, 300), block: blockOf(window.getSelection().anchorNode) }));
     go('ask/' + l.id);
   };
-  fab.onmousedown = (e) => e.preventDefault();
-  fab.onclick = ask;
+  fab.onmousedown = fab2.onmousedown = (e) => e.preventDefault();
+  fab.onclick = fab2.onclick = ask;
 }
 
 // ------------------------------------------------------------------ 考试页
