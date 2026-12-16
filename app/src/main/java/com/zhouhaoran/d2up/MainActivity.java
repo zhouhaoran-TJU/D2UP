@@ -20,7 +20,7 @@ import java.util.Set;
 
 /** 首页：学习 / 刷题 / 打卡 三个页签。 */
 public final class MainActivity extends BaseActivity {
-    private static final String[] TABS = {"学习", "考试", "打卡"};
+    private static final String[] TABS = {"学习", "考试", "我的"};
     private FrameLayout page;
     private LinearLayout nav;
     private int tab = 0;
@@ -224,14 +224,6 @@ public final class MainActivity extends BaseActivity {
             render(false);
         });
         header.addView(streak);
-        TextView settings = Ui.text(this, "⚙", 18, Ui.SUB, false);
-        settings.setGravity(Gravity.CENTER);
-        settings.setContentDescription("设置与更新");
-        Ui.clickable(settings, 0xFFECEEF3, 18);
-        settings.setOnClickListener(v -> showSettings());
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(36), dp(36));
-        sp.leftMargin = dp(8);
-        header.addView(settings, sp);
         body.addView(header);
 
         body.addView(todayCard(track, accent), Ui.matchWrap(this, 14));
@@ -352,36 +344,75 @@ public final class MainActivity extends BaseActivity {
         return box;
     }
 
-    private void showSettings() {
-        LinearLayout box = Ui.vertical(this);
-        box.setPadding(dp(8), dp(4), dp(8), dp(4));
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("设置").setView(box)
-                .setNegativeButton("关闭", null).create();
+    /** 「我的」页里的设置列表。 */
+    private View settingsCard() {
+        LinearLayout card = Ui.vertical(this);
+        card.setBackground(Ui.round(this, Ui.CARD, 16));
         Account account = new Account(this);
-        box.addView(settingRow("账号与同步", account.loggedIn() ? account.username() + " · 多设备同步已开启"
-                : "未登录，登录后笔记和进度可在多设备共享", () -> {
-            dialog.dismiss();
-            showAccount();
-        }));
-        box.addView(settingRow("检查更新", "当前 v" + Updater.versionName(this), () -> {
-            dialog.dismiss();
-            Updater.check(this, true);
-        }));
-        box.addView(settingRow("AI 问答设置", new Ask(this).configured() ? "已配置 · " + new Ask(this).model()
-                : "未配置，学习时提问需要 API Key", () -> {
-            dialog.dismiss();
-            Ask.showConfig(this, null);
-        }));
-        box.addView(settingRow("网页版", "浏览器里也能学，进度各自保存", () -> {
-            dialog.dismiss();
-            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Updater.WEB_URL)));
-        }));
-        box.addView(settingRow("重新选择主攻方向", "当前：" + selected().title, () -> {
-            dialog.dismiss();
-            store.resetOnboarding();
-            render(false);
-        }));
-        dialog.show();
+        Ask ask = new Ask(this);
+        Object[][] rows = {
+                {"账号与同步", account.loggedIn() ? account.username() + " · 多设备同步已开启"
+                        : "未登录，登录后笔记和进度可在多设备共享", (Runnable) this::showAccount},
+                {"AI 问答设置", ask.configured() ? "已配置 · " + ask.model() : "未配置，学习时提问需要 API Key",
+                        (Runnable) () -> Ask.showConfig(this, () -> render(true))},
+                {"主攻方向", "当前：" + selected().title + " · 点击重新选择", (Runnable) () -> {
+                    store.resetOnboarding();
+                    render(false);
+                }},
+                {"检查更新", "当前 v" + Updater.versionName(this), (Runnable) () -> Updater.check(this, true)},
+                {"网页版", "浏览器里也能学，登录同一账号即可同步", (Runnable) () -> startActivity(
+                        new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Updater.WEB_URL)))},
+        };
+        for (int i = 0; i < rows.length; i++) {
+            if (i > 0) {
+                View line = Ui.divider(this);
+                LinearLayout.LayoutParams lp = Ui.matchWrap(this, 0);
+                lp.height = 1;
+                lp.leftMargin = dp(16);
+                card.addView(line, lp);
+            }
+            Runnable action = (Runnable) rows[i][2];
+            LinearLayout row = Ui.horizontal(this);
+            row.setPadding(dp(16), dp(12), dp(16), dp(12));
+            Ui.clickable(row, Ui.CARD, 16);
+            LinearLayout text = Ui.vertical(this);
+            text.addView(Ui.text(this, (String) rows[i][0], 15, Ui.TEXT, false));
+            text.addView(Ui.text(this, (String) rows[i][1], 12, Ui.HINT, false));
+            row.addView(text, Ui.weight(1));
+            row.addView(Ui.text(this, "›", 20, Ui.HINT, false));
+            row.setOnClickListener(v -> action.run());
+            card.addView(row);
+        }
+        return card;
+    }
+
+    /** 「我的」页顶部：账号头像和同步状态。 */
+    private View accountCard(int accent) {
+        Account account = new Account(this);
+        LinearLayout card = Ui.horizontal(this);
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        Ui.clickable(card, Ui.CARD, 16);
+        String name = account.loggedIn() ? account.username() : "未登录";
+        TextView avatar = Ui.text(this, account.loggedIn() ? name.substring(0, 1).toUpperCase(java.util.Locale.US) : "?",
+                22, 0xFFFFFFFF, true);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setBackground(Ui.round(this, account.loggedIn() ? accent : 0xFFC5CAD4, 26));
+        card.addView(avatar, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        LinearLayout text = Ui.vertical(this);
+        text.addView(Ui.text(this, name, 18, Ui.TEXT, true));
+        long t = account.lastSyncTime();
+        String sub = !account.loggedIn() ? "登录后，笔记和进度可在多设备共享"
+                : t == 0 ? "还没同步过" : "已同步 · " + android.text.format.DateFormat.format("M月d日 HH:mm", t);
+        text.addView(Ui.text(this, sub, 12.5f, Ui.SUB, false), Ui.matchWrap(this, 2));
+        LinearLayout.LayoutParams tp = Ui.weight(1);
+        tp.leftMargin = dp(14);
+        card.addView(text, tp);
+        TextView go = Ui.chip(this, account.loggedIn() ? "管理" : "登录 / 注册", 0xFFFFFFFF, accent);
+        go.setTextSize(13);
+        go.setPadding(dp(12), dp(6), dp(12), dp(6));
+        card.addView(go);
+        card.setOnClickListener(v -> showAccount());
+        return card;
     }
 
     private void showAccount() {
@@ -816,11 +847,12 @@ public final class MainActivity extends BaseActivity {
         return card;
     }
 
-    // ------------------------------------------------------------------ 打卡页
+    // ------------------------------------------------------------------ 我的页（账号、打卡、统计、设置）
 
     private void buildCheckin(LinearLayout body) {
         int accent = accent();
-        body.addView(Ui.text(this, "学习打卡", 26, Ui.TEXT, true));
+        body.addView(Ui.text(this, "我的", 26, Ui.TEXT, true));
+        body.addView(accountCard(accent), Ui.matchWrap(this, 14));
         Set<String> checkins = store.checkins();
 
         LinearLayout streak = Ui.vertical(this);
@@ -871,6 +903,8 @@ public final class MainActivity extends BaseActivity {
         }
         body.addView(stats, Ui.matchWrap(this, 12));
 
+        body.addView(Ui.text(this, "设置", 13, Ui.SUB, true), Ui.matchWrap(this, 22));
+        body.addView(settingsCard(), Ui.matchWrap(this, 8));
     }
 
     private View calendar(int accent, Set<String> checkins) {

@@ -604,7 +604,7 @@ function topbar(title, sub) {
 }
 function showNav(tab) {
   $nav.hidden = false;
-  $nav.innerHTML = [['learn', '学习'], ['exam', '考试'], ['checkin', '打卡']]
+  $nav.innerHTML = [['learn', '学习'], ['exam', '考试'], ['checkin', '我的']]
     .map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" onclick="go('${k}')">${n}</button>`).join('');
 }
 const hideNav = () => { $nav.hidden = true; };
@@ -674,7 +674,7 @@ function home(tab, track) {
   const greet = hour < 6 ? '夜深了' : hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好';
   $app.innerHTML = `<div class="row"><div class="grow"><h1 style="color:var(--accent)">D2UP</h1><div class="sub">${greet}，今天也来进步一点</div></div>
       <button class="streak" onclick="go('checkin')">🔥 ${streakCurrent(S.d.checkins)} 天</button>
-      <button class="icon-btn" id="settings" aria-label="设置">⚙</button></div>
+</div>
     <div class="card"><div class="row"><div class="grow" style="color:var(--accent);font-size:12px;font-weight:700">今日推荐 · ${esc(track.title)}</div><span class="hint">约 ${rec.minutes} 分钟</span></div>
       <div style="font-size:20px;font-weight:700;margin-top:6px">${esc(rec.title)}</div><div class="sub">${esc(rec.summary)}</div>
       ${rec.keypoints.slice(0, 3).map((k) => `<div style="font-size:12.5px;color:#454B59;margin-top:2px">· ${rich(k)}</div>`).join('')}
@@ -699,17 +699,6 @@ function home(tab, track) {
   bindChips(); bindCheckin();
   document.getElementById('jd').onclick = () => dialog(`${track.title} · 岗位要求`,
     `<div class="sub">${esc(track.intro)}</div>${track.jd.map((j) => `<h2 style="color:var(--accent);margin-top:16px">${esc(j.role)}</h2>${j.points.map((p) => `<div style="margin-top:4px">• ${esc(p)}</div>`).join('')}`).join('')}`);
-  document.getElementById('settings').onclick = () => {
-    const dlg = dialog('设置', `<div class="action" id="s-apk"><div class="grow"><div class="t">下载安卓 App</div><div class="hint">离线可用，App 内可检查更新</div></div></div>
-      <div class="action" id="s-acc"><div class="grow"><div class="t">账号与同步</div><div class="hint">${Sync.loggedIn() ? esc(Sync.email()) + ' · 多设备同步已开启' : '未登录，登录后笔记和进度可在多设备共享'}</div></div></div>
-      <div class="action" id="s-ai"><div class="grow"><div class="t">AI 问答设置</div><div class="hint">${S.d.ai.key ? '已配置 · ' + esc(S.d.ai.model) : '未配置，学习时提问需要 API Key'}</div></div></div>
-      <div class="action" id="s-track"><div class="grow"><div class="t">重新选择主攻方向</div><div class="hint">当前：${esc(track.title)}</div></div></div>
-      <div class="hint" style="margin-top:12px">网页版进度保存在本浏览器，和 App 不互通。</div>`);
-    dlg.querySelector('#s-acc').onclick = () => { dlg.close(); accountDialog(); };
-    dlg.querySelector('#s-ai').onclick = () => { dlg.close(); aiSettings(); };
-    dlg.querySelector('#s-apk').onclick = () => { location.href = APK_URL; };
-    dlg.querySelector('#s-track').onclick = () => { dlg.close(); S.d.onboarded = false; S.save(); route(); };
-  };
 }
 
 function dialog(title, html) {
@@ -763,7 +752,17 @@ function checkinTab(track) {
     cells += `<div><div class="d ${cls}">${day}</div></div>`;
   }
   const answered = S.d.answered, total = allLessons().length;
-  $app.innerHTML = `<h1>学习打卡</h1>
+  const t = Sync.synced(), name = Sync.loggedIn() ? Sync.email() : '未登录';
+  const rows = [
+    ['s-acc', '账号与同步', Sync.loggedIn() ? esc(name) + ' · 多设备同步已开启' : '未登录，登录后笔记和进度可在多设备共享'],
+    ['s-ai', 'AI 问答设置', S.d.ai.key ? '已配置 · ' + esc(S.d.ai.model) : '未配置，学习时提问需要 API Key'],
+    ['s-track', '主攻方向', `当前：${esc(track.title)} · 点击重新选择`],
+    ['s-apk', '下载安卓 App', '离线可用，登录同一账号即可同步'],
+  ];
+  $app.innerHTML = `<h1>我的</h1>
+    <div class="action" id="acc" style="padding:16px;margin-top:14px"><div class="mark" style="width:52px;height:52px;border-radius:26px;font-size:22px;background:${Sync.loggedIn() ? 'var(--accent)' : '#C5CAD4'};color:#fff">${Sync.loggedIn() ? esc(name[0].toUpperCase()) : '?'}</div>
+      <div class="grow"><div class="t" style="font-size:18px">${esc(name)}</div><div class="sub">${!Sync.loggedIn() ? '登录后，笔记和进度可在多设备共享' : t ? '已同步 · ' + new Date(t).toLocaleString() : '还没同步过'}</div></div>
+      <span class="chip" style="background:var(--accent);color:#fff;font-size:13px;padding:4px 12px">${Sync.loggedIn() ? '管理' : '登录 / 注册'}</span></div>
     <div class="hero" style="background:linear-gradient(135deg,#FF8A3D,#EF4444)"><div style="font-size:13px;opacity:.85">当前连续</div>
       <div style="font-size:36px;font-weight:700">${streakCurrent(ck)} 天</div><div style="font-size:13px;opacity:.9">最长连续 ${streakLongest(ck)} 天 · 累计打卡 ${ck.length} 天</div></div>
     ${checkinCard(false)}
@@ -772,8 +771,15 @@ function checkinTab(track) {
       <div class="cal">${cells}</div><div class="hint" style="text-align:center;margin-top:10px">深色：已打卡 · 浅色：有学习未打卡</div></div>
     <div class="card"><h2>学习统计</h2><div class="stats" style="margin-top:12px"><div><b style="color:var(--accent)">${S.d.done.length}/${total}</b><small>已学课程</small></div>
       <div><b style="color:var(--accent)">${answered}</b><small>答题</small></div><div><b style="color:var(--accent)">${answered ? Math.round(S.d.correct * 100 / answered) : 0}%</b><small>正确率</small></div></div>
-      ${C.tracks.map((t) => { const n = t.lessons.filter((l) => S.isDone(l.id)).length; return `<div class="row" style="margin-top:10px;font-size:13px"><span style="width:96px">${esc(t.title)}</span><div class="progress grow"><i style="width:${n * 100 / t.lessons.length}%;background:${t.color}"></i></div><span class="sub" style="width:44px;text-align:right">${n}/${t.lessons.length}</span></div>`; }).join('')}</div>`;
+      ${C.tracks.map((t) => { const n = t.lessons.filter((l) => S.isDone(l.id)).length; return `<div class="row" style="margin-top:10px;font-size:13px"><span style="width:96px">${esc(t.title)}</span><div class="progress grow"><i style="width:${n * 100 / t.lessons.length}%;background:${t.color}"></i></div><span class="sub" style="width:44px;text-align:right">${n}/${t.lessons.length}</span></div>`; }).join('')}</div>
+    <div class="section">设置</div>
+    <div class="list">${rows.map(([id, title, sub]) => `<div class="item" id="${id}"><div class="grow"><div style="font-size:15px">${title}</div><div class="hint">${sub}</div></div><span class="hint" style="font-size:20px">›</span></div>`).join('')}</div>`;
   bindCheckin();
+  document.getElementById('acc').onclick = accountDialog;
+  document.getElementById('s-acc').onclick = accountDialog;
+  document.getElementById('s-ai').onclick = () => aiSettings(route);
+  document.getElementById('s-track').onclick = () => { S.d.onboarded = false; S.save(); route(); };
+  document.getElementById('s-apk').onclick = () => { location.href = APK_URL; };
   document.getElementById('prev').onclick = () => { calOffset--; route(); };
   document.getElementById('next').onclick = () => { if (calOffset < 0) { calOffset++; route(); } };
 }

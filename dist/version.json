@@ -1,8 +1,8 @@
 {
-  "versionCode": 8,
-  "versionName": "1.7-beta",
+  "versionCode": 9,
+  "versionName": "1.8-beta",
   "apkUrl": "https://github.com/zhouhaoran-TJU/D2UP/raw/main/dist/D2UP-beta.apk",
-  "apkSize": 468085,
-  "sha256": "7cd2e4aa372a04f450fea3a60a55032f979bf33a100190209556069586d77f26",
-  "notes": "账号改为用户名 + 密码注册登录，不需要邮箱。学习进度、错题、打卡和问答笔记按账号多设备共享。"
+  "apkSize": 468805,
+  "sha256": "dfaabaf70c503947c361f56db705ab7f3378ccd5049189e1f621ba5026f352eb",
+  "notes": "「打卡」页改为「我的」：顶部显示账号和同步状态，下方是打卡、日历、学习统计，最后是设置（账号与同步、AI 问答、主攻方向、检查更新、网页版）。首页去掉齿轮按钮。"
 }
