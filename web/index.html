@@ -6,12 +6,27 @@
   <meta name="theme-color" content="#F5F6FA">
   <title>D2UP · 每天进步一点点</title>
   <link rel="icon" href="../app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png">
-  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <main id="app"><div class="loading">加载中…</div></main>
+  <main id="app"><div class="loading" style="text-align:center;color:#6B7280;padding:80px 0">加载中…</div></main>
   <nav id="nav" hidden></nav>
   <div id="toast" hidden></div>
-  <script src="app.js"></script>
+  <script>
+    // GitHub Pages 对静态文件缓存 10 分钟：先不走缓存读版本号，再带版本号加载脚本和样式，发布后立刻生效。
+    (async () => {
+      let v = String(Date.now());
+      try {
+        const r = await fetch('../dist/version.json', { cache: 'no-store' });
+        if (r.ok) v = String((await r.json()).versionCode);
+      } catch (e) { /* 离线时每次都重新加载 */ }
+      window.D2UP_VERSION = v;
+      const css = document.createElement('link');
+      css.rel = 'stylesheet'; css.href = `style.css?v=${v}`;
+      document.head.appendChild(css);
+      const js = document.createElement('script');
+      js.src = `app.js?v=${v}`;
+      document.body.appendChild(js);
+    })();
+  </script>
 </body>
 </html>

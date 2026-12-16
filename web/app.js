@@ -4,6 +4,7 @@
 const CONTENT_BASE = '../app/src/main/assets/content/';
 const TRACK_ORDER = ['basics', 'core', 'llm', 'e2e', 'embodied'];
 const APK_URL = 'https://github.com/zhouhaoran-TJU/D2UP/raw/main/dist/D2UP-beta.apk';
+const APK_QR = '../dist/download-qr.png';
 const CHECKIN_MIN_ANSWERS = 5;
 const WRONG_SHARE = 0.4;
 
@@ -757,7 +758,7 @@ function checkinTab(track) {
     ['s-acc', '账号与同步', Sync.loggedIn() ? esc(name) + ' · 多设备同步已开启' : '未登录，登录后笔记和进度可在多设备共享'],
     ['s-ai', 'AI 问答设置', S.d.ai.key ? '已配置 · ' + esc(S.d.ai.model) : '未配置，学习时提问需要 API Key'],
     ['s-track', '主攻方向', `当前：${esc(track.title)} · 点击重新选择`],
-    ['s-apk', '下载安卓 App', '离线可用，登录同一账号即可同步'],
+    ['s-apk', '下载安卓 App', '扫码下载，登录同一账号即可同步'],
   ];
   $app.innerHTML = `<h1>我的</h1>
     <div class="action" id="acc" style="padding:16px;margin-top:14px"><div class="mark" style="width:52px;height:52px;border-radius:26px;font-size:22px;background:${Sync.loggedIn() ? 'var(--accent)' : '#C5CAD4'};color:#fff">${Sync.loggedIn() ? esc(name[0].toUpperCase()) : '?'}</div>
@@ -779,7 +780,12 @@ function checkinTab(track) {
   document.getElementById('s-acc').onclick = accountDialog;
   document.getElementById('s-ai').onclick = () => aiSettings(route);
   document.getElementById('s-track').onclick = () => { S.d.onboarded = false; S.save(); route(); };
-  document.getElementById('s-apk').onclick = () => { location.href = APK_URL; };
+  document.getElementById('s-apk').onclick = () => {
+    const dlg = dialog('下载安卓 App', `<div style="text-align:center"><img src="${APK_QR}?v=${window.D2UP_VERSION || ''}" alt="下载二维码" style="width:220px;height:220px;image-rendering:pixelated">
+      <div class="sub">用手机浏览器扫码下载安装</div><div class="hint" style="margin-top:4px">装好后登录同一账号，进度和笔记自动同步</div></div>
+      <a class="btn" href="${APK_URL}" style="text-decoration:none">直接下载 APK</a>`);
+    return dlg;
+  };
   document.getElementById('prev').onclick = () => { calOffset--; route(); };
   document.getElementById('next').onclick = () => { if (calOffset < 0) { calOffset++; route(); } };
 }
@@ -939,7 +945,7 @@ function interviewPage(q) {
 // ------------------------------------------------------------------ 启动
 
 async function load() {
-  const tracks = await Promise.all(TRACK_ORDER.map((id) => fetch(`${CONTENT_BASE}${id}.json`).then((r) => {
+  const tracks = await Promise.all(TRACK_ORDER.map((id) => fetch(`${CONTENT_BASE}${id}.json?v=${window.D2UP_VERSION || ''}`).then((r) => {
     if (!r.ok) throw new Error(`${id}: HTTP ${r.status}`);
     return r.json();
   })));
