@@ -473,6 +473,9 @@ function mergeSync(a, b) {
   return out;
 }
 
+const USER_DOMAIN = '@users.d2up.app';
+const normalizeUser = (u) => { u = String(u || '').trim().toLowerCase(); return /^[a-z0-9_]{3,20}$/.test(u) ? u : null; };
+
 const Sync = (() => {
   const KEY = 'd2up_account';
   let s; try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { s = {}; }
@@ -488,8 +491,9 @@ const Sync = (() => {
     if (!r.ok) throw new Error(`${data.code || ''} ${data.msg || data.message || data.error_description || text}`.trim());
     return data;
   }
-  const friendly = (m) => /Invalid login credentials/.test(m) ? '邮箱或密码不对' : /Email not confirmed/.test(m) ? '邮箱还没确认，请先点邮件里的确认链接'
-    : /already registered/.test(m) ? '这个邮箱已注册，请直接登录' : /Password should be/.test(m) ? '密码至少 6 位'
+  const friendly = (m) => /Invalid login credentials/.test(m) ? '用户名或密码不对' : /Email not confirmed/.test(m) ? '账号未激活：服务器开着邮箱确认，请联系管理员关闭'
+    : /already registered|already exists/.test(m) ? '这个用户名已被注册，换一个或直接登录' : /Password should be/.test(m) ? '密码至少 6 位'
+    : /rate limit/.test(m) ? '操作太频繁，请稍后再试'
     : /PGRST205/.test(m) ? '服务器还没建表，请先运行 docs/supabase.sql' : m || '网络错误';
   function session(r, email) {
     Object.assign(s, { access: r.access_token, refresh: r.refresh_token, expires: Date.now() / 1000 + (r.expires_in || 3600) });
@@ -531,11 +535,15 @@ const Sync = (() => {
     } finally { running = false; }
   }
   return {
-    loggedIn: () => !!s.refresh, email: () => s.email || '', synced: () => s.synced || 0,
-    async signIn(email, password, signUp) {
+    loggedIn: () => !!s.refresh, synced: () => s.synced || 0,
+    email: () => (s.email || '').replace(USER_DOMAIN, ''),
+    async signIn(username, password, signUp) {
+      const user = normalizeUser(username);
+      if (!user) return '用户名需 3-20 位，只能用字母、数字和下划线';
+      const email = user + USER_DOMAIN;
       try {
         const r = await api('POST', signUp ? '/auth/v1/signup' : '/auth/v1/token?grant_type=password', { email, password });
-        if (!r.access_token) return signUp ? '注册成功，请到邮箱点确认链接，然后回来登录' : '登录失败';
+        if (!r.access_token) return signUp ? '注册成功，但服务器开着邮箱确认，暂时无法登录，请联系管理员关闭' : '登录失败';
         session(r, email); return null;
       } catch (e) { return friendly(e.message); }
     },
@@ -548,7 +556,7 @@ const Sync = (() => {
 function accountDialog() {
   if (Sync.loggedIn()) {
     const t = Sync.synced();
-    const dlg = dialog('账号与同步', `<div style="font-weight:700;font-size:16px">${esc(Sync.email())}</div>
+    const dlg = dialog('账号与同步', `<div style="font-weight:700;font-size:16px">用户名：${esc(Sync.email())}</div>
       <div class="sub">${t ? '上次同步：' + new Date(t).toLocaleString() : '还没同步过'}</div>
       <div class="hint" style="margin-top:8px">同步内容：学习进度、考试分数、错题、打卡、问答笔记。API Key 不上传。</div>
       <button class="btn" id="a-sync">立即同步</button><button class="btn gray" id="a-out">退出登录</button>`);
@@ -557,12 +565,12 @@ function accountDialog() {
     return;
   }
   const input = (id, type, ph) => `<input id="${id}" type="${type}" placeholder="${ph}" style="width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;margin-top:10px">`;
-  const dlg = dialog('账号与同步', `<div class="sub">登录后，问答笔记、学习进度和打卡会保存到账号，换设备登录即可继续。本机已有的数据会自动合并上去。</div>
-    ${input('a-email', 'email', '邮箱')}${input('a-pass', 'password', '密码（至少 6 位）')}
+  const dlg = dialog('账号与同步', `<div class="sub">登录后，问答笔记、学习进度和打卡会保存到账号，换设备登录即可继续。本机已有的数据会自动合并上去。没有邮箱绑定，密码忘了无法找回，请记好。</div>
+    ${input('a-email', 'text', '用户名（字母、数字、下划线，3-20 位）')}${input('a-pass', 'password', '密码（至少 6 位）')}
     <div style="display:flex;gap:10px"><button class="btn" id="a-in">登录</button><button class="btn soft" id="a-up">注册</button></div>`);
   const go2 = async (signUp) => {
     const email = dlg.querySelector('#a-email').value.trim(), pass = dlg.querySelector('#a-pass').value;
-    if (!email || pass.length < 6) return toast('请填写邮箱和至少 6 位密码');
+    if (!normalizeUser(email) || pass.length < 6) return toast('用户名需 3-20 位字母、数字或下划线，密码至少 6 位');
     toast(signUp ? '正在注册' : '正在登录');
     const e = await Sync.signIn(email, pass, signUp);
     if (e) return toast(e);

@@ -1,6 +1,6 @@
 # D2UP 账号同步
 
-后端是 Supabase：邮箱密码登录（GoTrue），数据存在 `public.user_data`，每个账号一行，行级权限只允许本人读写。建表 SQL 见 `docs/supabase.sql`。
+后端是 Supabase：用户名 + 密码登录（GoTrue；用户名映射成内部邮箱 `<用户名>@users.d2up.app`，需在 Supabase 关闭「Confirm email」），数据存在 `public.user_data`，每个账号一行，行级权限只允许本人读写。建表 SQL 见 `docs/supabase.sql`。
 
 ## 同步文档（v1）
 

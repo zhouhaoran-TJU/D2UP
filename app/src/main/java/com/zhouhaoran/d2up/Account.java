@@ -39,12 +39,22 @@ final class Account {
         prefs = this.context.getSharedPreferences("d2up_account", Context.MODE_PRIVATE);
     }
 
+    /** 用户名在 Supabase 里映射成一个内部邮箱，用户看不到也不用收信。 */
+    static final String USER_DOMAIN = "@users.d2up.app";
+
+    /** 用户名规则：3-20 位小写字母、数字或下划线；不合法返回 null。 */
+    static String normalize(String username) {
+        String u = username == null ? "" : username.trim().toLowerCase(java.util.Locale.US);
+        return u.matches("[a-z0-9_]{3,20}") ? u : null;
+    }
+
     boolean loggedIn() {
         return !prefs.getString("refresh", "").isEmpty();
     }
 
-    String email() {
-        return prefs.getString("email", "");
+    String username() {
+        String e = prefs.getString("email", "");
+        return e.endsWith(USER_DOMAIN) ? e.substring(0, e.length() - USER_DOMAIN.length()) : e;
     }
 
     long lastSyncTime() {
@@ -57,15 +67,20 @@ final class Account {
 
     // ---- 登录 / 注册 ----
     /** 同步执行；返回 null 表示成功。注册成功但需邮箱确认时返回提示文字。 */
-    String signIn(String email, String password, boolean signUp) {
+    String signIn(String username, String password, boolean signUp) {
+        String user = normalize(username);
+        if (user == null) {
+            return "用户名需 3-20 位，只能用字母、数字和下划线";
+        }
+        String email = user + USER_DOMAIN;
         try {
-            JSONObject body = new JSONObject().put("email", email.trim()).put("password", password);
+            JSONObject body = new JSONObject().put("email", email).put("password", password);
             JSONObject r = request("POST", signUp ? "/auth/v1/signup" : "/auth/v1/token?grant_type=password",
                     body, null);
             if (!r.has("access_token")) {
-                return signUp ? "注册成功，请到邮箱点确认链接，然后回来登录" : "登录失败";
+                return signUp ? "注册成功，但服务器开着邮箱确认，暂时无法登录，请联系管理员关闭" : "登录失败";
             }
-            saveSession(r, email.trim());
+            saveSession(r, email);
             return null;
         } catch (IOException exception) {
             return friendly(exception.getMessage());
@@ -90,7 +105,7 @@ final class Account {
         if (System.currentTimeMillis() / 1000 > prefs.getLong("expires", 0) - 60) {
             JSONObject r = request("POST", "/auth/v1/token?grant_type=refresh_token",
                     new JSONObject().put("refresh_token", prefs.getString("refresh", "")), null);
-            saveSession(r, email());
+            saveSession(r, prefs.getString("email", ""));
         }
         return prefs.getString("access", "");
     }
@@ -98,13 +113,16 @@ final class Account {
     private static String friendly(String message) {
         String m = message == null ? "" : message;
         if (m.contains("Invalid login credentials")) {
-            return "邮箱或密码不对";
+            return "用户名或密码不对";
         }
         if (m.contains("Email not confirmed")) {
-            return "邮箱还没确认，请先点邮件里的确认链接";
+            return "账号未激活：服务器开着邮箱确认，请联系管理员关闭";
         }
-        if (m.contains("already registered")) {
-            return "这个邮箱已注册，请直接登录";
+        if (m.contains("already registered") || m.contains("already exists")) {
+            return "这个用户名已被注册，换一个或直接登录";
+        }
+        if (m.contains("rate limit")) {
+            return "操作太频繁，请稍后再试";
         }
         if (m.contains("Password should be")) {
             return "密码至少 6 位";

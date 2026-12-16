@@ -358,7 +358,7 @@ public final class MainActivity extends BaseActivity {
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("设置").setView(box)
                 .setNegativeButton("关闭", null).create();
         Account account = new Account(this);
-        box.addView(settingRow("账号与同步", account.loggedIn() ? account.email() + " · 多设备同步已开启"
+        box.addView(settingRow("账号与同步", account.loggedIn() ? account.username() + " · 多设备同步已开启"
                 : "未登录，登录后笔记和进度可在多设备共享", () -> {
             dialog.dismiss();
             showAccount();
@@ -391,7 +391,7 @@ public final class MainActivity extends BaseActivity {
         box.setPadding(pad, dp(4), pad, 0);
         AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle("账号与同步").setView(box);
         if (account.loggedIn()) {
-            box.addView(Ui.text(this, account.email(), 16, Ui.TEXT, true));
+            box.addView(Ui.text(this, "用户名：" + account.username(), 16, Ui.TEXT, true));
             long t = account.lastSyncTime();
             box.addView(Ui.text(this, t == 0 ? "还没同步过" : "上次同步：" + android.text.format.DateFormat.format(
                     "M月d日 HH:mm", t), 12.5f, Ui.SUB, false), Ui.matchWrap(this, 4));
@@ -414,13 +414,13 @@ public final class MainActivity extends BaseActivity {
             builder.show();
             return;
         }
-        box.addView(Ui.text(this, "登录后，问答笔记、学习进度和打卡会保存到账号，换设备登录即可继续。本机已有的数据会自动合并上去。",
+        box.addView(Ui.text(this, "登录后，问答笔记、学习进度和打卡会保存到账号，换设备登录即可继续。本机已有的数据会自动合并上去。没有邮箱绑定，密码忘了无法找回，请记好。",
                 12.5f, Ui.SUB, false));
         android.widget.EditText email = new android.widget.EditText(this);
-        email.setHint("邮箱");
+        email.setHint("用户名（字母、数字、下划线，3-20 位）");
         email.setSingleLine(true);
         email.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         box.addView(email, Ui.matchWrap(this, 10));
         android.widget.EditText password = new android.widget.EditText(this);
         password.setHint("密码（至少 6 位）");
@@ -437,8 +437,8 @@ public final class MainActivity extends BaseActivity {
                 boolean signUp = v == dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
                 String e = email.getText().toString().trim();
                 String p = password.getText().toString();
-                if (e.isEmpty() || p.length() < 6) {
-                    Toast.makeText(this, "请填写邮箱和至少 6 位密码", Toast.LENGTH_SHORT).show();
+                if (Account.normalize(e) == null || p.length() < 6) {
+                    Toast.makeText(this, "用户名需 3-20 位字母、数字或下划线，密码至少 6 位", Toast.LENGTH_LONG).show();
                     return;
                 }
                 Toast.makeText(this, signUp ? "正在注册" : "正在登录", Toast.LENGTH_SHORT).show();

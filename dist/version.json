@@ -1,8 +1,8 @@
 {
-  "versionCode": 7,
-  "versionName": "1.6-beta",
+  "versionCode": 8,
+  "versionName": "1.7-beta",
   "apkUrl": "https://github.com/zhouhaoran-TJU/D2UP/raw/main/dist/D2UP-beta.apk",
-  "apkSize": 467685,
-  "sha256": "6a4cf5dbd8b41b8091a861ddfe9d78fcfc4ca6ce5a607a1e13aee55705dc0bc5",
-  "notes": "新增账号系统：邮箱注册登录后，学习进度、考试分数、错题、打卡和问答笔记保存到账号，App 与网页版多设备共享，自动合并。入口：首页 ⚙ → 账号与同步。"
+  "apkSize": 468085,
+  "sha256": "7cd2e4aa372a04f450fea3a60a55032f979bf33a100190209556069586d77f26",
+  "notes": "账号改为用户名 + 密码注册登录，不需要邮箱。学习进度、错题、打卡和问答笔记按账号多设备共享。"
 }
