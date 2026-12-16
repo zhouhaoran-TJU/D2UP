@@ -167,7 +167,8 @@ body.nonav #nav { display: none; }
   #nav .brand small { display: block; font-size: 12px; font-weight: 400; color: var(--hint); }
   #nav button { flex: none; max-width: none; width: 100%; height: 44px; text-align: left; padding: 0 14px; font-size: 15px; }
   #nav .ic { display: inline-block; width: 26px; }
-  main { max-width: 1180px; margin-left: 220px; padding: 28px 40px 60px; }
+  body { padding-left: 220px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 28px 40px 60px; }
   .topbar { margin: -28px -40px 0; padding: 10px 40px 10px 24px; }
   h1 { font-size: 30px; }
   .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
