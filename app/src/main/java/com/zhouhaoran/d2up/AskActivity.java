@@ -206,6 +206,7 @@ public final class AskActivity extends BaseActivity {
             return;
         }
         busy = true;
+        input.setText("");
         send.setText("思考中…");
         TextView pending = Ui.text(this, question + "\n\n正在思考…", 14, Ui.SUB, false);
         pending.setBackground(Ui.round(this, Ui.CARD, 14));
@@ -234,10 +235,13 @@ public final class AskActivity extends BaseActivity {
                     quote = "";
                     quoteBlock = -1;
                     new Account(this).syncAsync(true, null);
-                    input.setText("");
                     render();
                 } else {
                     list.removeView(pending);
+                    if (input.getText().length() == 0) {
+                        input.setText(question);
+                        input.setSelection(question.length());
+                    }
                     new AlertDialog.Builder(this).setTitle("提问失败")
                             .setMessage((e == null ? "网络错误" : e) + "\n\n请检查网络、接口地址、模型名和 Key。")
                             .setPositiveButton("知道了", null).show();

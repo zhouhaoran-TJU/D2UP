@@ -379,7 +379,7 @@ function askPage(id) {
     const question = q.value.trim();
     if (!question || send.disabled) return;
     if (!S.d.ai.key) return aiSettings(() => askPage(id));
-    send.disabled = true; send.textContent = '思考中…';
+    send.disabled = true; send.textContent = '思考中…'; q.value = '';
     const chat = document.getElementById('chat');
     chat.insertAdjacentHTML('beforeend', `<div class="card sub" id="pending">${esc(question)}<br><br>正在思考…</div>`);
     window.scrollTo(0, document.body.scrollHeight);
@@ -391,6 +391,7 @@ function askPage(id) {
       askPage(id);
     } catch (e) {
       document.getElementById('pending').remove();
+      if (!q.value) q.value = question;
       send.disabled = false; send.textContent = '发送';
       alert(`提问失败：${e.message}\n\n请检查网络、接口地址、模型名和 Key。部分接口不允许浏览器直接调用（跨域），可改用 App。`);
     }

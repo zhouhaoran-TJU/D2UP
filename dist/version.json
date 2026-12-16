@@ -1,9 +1,9 @@
 {
-  "versionCode": 9,
-  "versionName": "1.8-beta",
+  "versionCode": 10,
+  "versionName": "1.9-beta",
   "apkUrl": "https://github.com/zhouhaoran-TJU/D2UP/raw/main/dist/D2UP-beta.apk",
-  "apkSize": 468805,
-  "sha256": "dfaabaf70c503947c361f56db705ab7f3378ccd5049189e1f621ba5026f352eb",
-  "notes": "「打卡」页改为「我的」：顶部显示账号和同步状态，下方是打卡、日历、学习统计，最后是设置（账号与同步、AI 问答、主攻方向、检查更新、网页版）。首页去掉齿轮按钮。",
-  "webRev": 3
+  "apkSize": 468849,
+  "sha256": "e1c7f6bf1213040ea19cc0de6229ae93a5651a91bce356aefc612dd725d2f298",
+  "notes": "提问点发送后输入框立即清空；提问失败时自动恢复问题，方便重发。",
+  "webRev": 0
 }
